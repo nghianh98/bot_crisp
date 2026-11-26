@@ -131,10 +131,16 @@ export default function Overview() {
 					<h2>{monthLabel(S.month)}</h2>
 					<a href="#performance">See performance</a>
 				</div>
-				<div className="figs">
+				{/* Of all conversations: the ones the bot replied in, then those split in two: the bot did it all, or a person was needed */}
+				<div className="figs five">
 					<Fig value={n(a?.customers)} label="conversations" />
-					<Fig value={pct(a?.involved, a?.customers)} label="with the bot involved" sub={plural(a?.involved || 0, 'conversation')} />
-					<Fig value={pct(a?.resolved, a?.involved)} label="resolved by the bot" sub={`${n(a?.resolved)} without a handoff`} />
+					<Fig value={n(a?.involved)} label="with the bot" sub={`${pct(a?.involved, a?.customers)} of all conversations`} />
+					<Fig value={n(a?.botAlone)} label="handled 100% by the bot" sub={`${pct(a?.botAlone, a?.involved)} of the bot's chats`} />
+					<Fig
+						value={n(a?.withPerson)}
+						label="needed a person"
+						sub={a?.peoplePending ? 'counting earlier chats…' : a?.withPerson ? `${n(a.people)} answered by the team, ${n(a.waiting)} waiting` : `${pct(0, a?.involved)} of the bot's chats`}
+					/>
 					<Fig
 						value={n(S.pending)}
 						label="questions without an answer"

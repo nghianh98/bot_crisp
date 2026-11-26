@@ -22,12 +22,22 @@ export default function Performance() {
   }
   const fbTotal = a.feedback.up + a.feedback.down;
   const maxTopic = Math.max(1, ...a.topics.map((t) => t.conv));
+  // Each conversation with the bot is in exactly one row: the first three are the bot's alone, the last two needed a person
   const outcomes = [
     ["Customer clicked Helpful", a.confirmed],
     ["Bot answered, no further questions", a.assumed],
-    ["Handed off to the team", a.handoff],
     ["Customer left when the bot asked for details", a.abandoned],
+    ["A person on the team replied", a.people],
+    ["Handed off, the team hasn't replied yet", a.waiting],
   ];
+  // Every conversation of the month is in exactly one row
+  const who = [
+    ["The bot, 100%", a.botAlone, `The bot replied, didn't hand off, and nobody on the team had to reply${a.abandoned ? ` (in ${n(a.abandoned)} of them the customer left when the bot asked for details)` : ""}`],
+    ["The bot, then a person", a.withPerson, `A person on the team replied (${n(a.people)}), or the bot handed off and the team hasn't replied yet (${n(a.waiting)})`],
+    ["Only the team", a.teamOnly, "The bot didn't reply: it was off, the team was online, or the message came from another channel"],
+    ["Nobody yet", a.noReply, "Neither the bot nor the team has replied"],
+  ];
+  const maxWho = Math.max(1, ...who.map((o) => o[1]));
   const maxOut = Math.max(1, ...outcomes.map((o) => o[1]));
   const bot = a.bot;
   const days = a.days.filter((d) => d.customers || d.involved);
@@ -57,12 +67,42 @@ export default function Performance() {
       {head}
       <section className="sec">
         <div className="figs">
-          <Fig value={pct(a.resolved, a.customers)} label="Automation rate" sub={`The bot handled ${n(a.resolved)} of ${n(a.customers)} conversations`} />
+          <Fig value={pct(a.resolved, a.customers)} label="Automation rate" sub={`The bot resolved ${n(a.resolved)} of ${n(a.customers)} conversations by itself`} />
           <Fig value={pct(a.involved, a.customers)} label="Involvement rate" sub={`The bot replied in ${n(a.involved)} of ${n(a.customers)} conversations`} />
           <Fig value={pct(a.resolved, a.involved)} label="Resolution rate" sub={`${n(a.resolved)} of ${n(a.involved)} conversations with the bot`} />
           <Fig value={pct(a.feedback.up, fbTotal)} label="Rated helpful" sub={fbTotal ? `${n(a.feedback.up)} Helpful, ${n(a.feedback.down)} Not helpful` : "No customer has clicked a button yet"} />
         </div>
-        <p className="note">Handled by the bot means the bot replied without handing off, including customers who clicked Helpful and customers who didn't ask anything else. That's why it's worth reading next to the Rated helpful rate.</p>
+        <p className="note">Resolved by the bot means the bot replied, didn't hand off, nobody on the team had to reply, and the customer didn't leave when the bot asked for details. It includes customers who clicked Helpful and customers who didn't ask anything else, so it's worth reading next to the Rated helpful rate.</p>
+      </section>
+
+      <section className="sec">
+        <h2>Who handled the conversations</h2>
+        <table className="tbl" id="whoTable">
+          <thead>
+            <tr>
+              <th>Handled by</th>
+              <th className="num">Conversations</th>
+              <th className="num">Share</th>
+              <th className="barcell hide-sm"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {who.map(([l, v, hint]) => (
+              <tr key={l}>
+                <td>
+                  <b>{l}</b>
+                  <div className="meta">{hint}</div>
+                </td>
+                <td className="num">{n(v)}</td>
+                <td className="num">{pct(v, a.customers)}</td>
+                <td className="barcell hide-sm">
+                  <div className="bar" style={{ width: `${(v / maxWho) * 100}%` }} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {a.peoplePending ? <p className="note">Still counting the chats from before the bot started recording when a person replies. The numbers update by themselves.</p> : null}
       </section>
 
       <section className="sec">
@@ -71,7 +111,7 @@ export default function Performance() {
           steps={[
             { label: "All conversations", v: a.customers },
             { label: "Bot involved", v: a.involved },
-            { label: "Handled by the bot", v: a.resolved },
+            { label: "Resolved by the bot", v: a.resolved },
             { label: "Customer clicked Helpful", v: a.confirmed },
           ]}
         />
@@ -153,7 +193,7 @@ export default function Performance() {
                 <tr>
                   <th>Tag</th>
                   <th className="num">Conversations</th>
-                  <th className="num">Handled by the bot</th>
+                  <th className="num">Resolved by the bot</th>
                   <th className="barcell hide-sm"></th>
                 </tr>
               </thead>
@@ -173,7 +213,7 @@ export default function Performance() {
                 ))}
               </tbody>
             </table>
-            <p className="note">Handled by the bot per topic counts only conversations the bot took part in. {n(a.classified)} resolved conversations were re-tagged by the AI.</p>
+            <p className="note">Resolved by the bot per topic counts only conversations the bot took part in. {n(a.classified)} resolved conversations were re-tagged by the AI.</p>
           </>
         ) : (
           <div className="rows">

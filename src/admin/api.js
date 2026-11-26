@@ -4,10 +4,10 @@ import { isAdmin, whoOf } from "./auth.js";
 import { aiReady, callAI, checkAI, generateReply, listModels, productLine } from "../ai.js";
 import { unscheduleFollowups } from "../followup.js";
 import { handoffNote } from "../handoff.js";
-import { cleanCustomer } from "../crisp.js";
+import { cleanCustomer, crisp, isTeamReply } from "../crisp.js";
 import { AI_PROVIDERS, FOLLOWUP_DEFAULT, GUIDANCE_CATS, MAX_CUSTOM_REASONS, MAX_DAYS_OFF, MAX_FIELDS, MAX_RULE_CHARS, MAX_TAGS, MAX_TEST_QUESTIONS, MODE_LABELS, PRIORITY_DEFAULT, PRIORITY_LEVELS, QUEUE, SETTINGS_FIELDS, SETTINGS_VERSION, TRIGGERS, UPSET_DEFAULT, URGENT_DEFAULT, UTC_OFFSETS, WAITING_DEFAULT, aiKey, aiModel, aiProvider, applySettings, cfg, currentMode, effortLevel, keyHint, normEscalation, normFollowup, normQuestions, upgradeSettings, withAiKey, withConfig } from "../config.js";
 import { SYNC, SYNC_DAYS, autoSyncOf, helpOrigin, newSyncJob, normWebUrl, pageKey, rebuildKnowledge, rescheduleSync, selectorError, stepSync, storePage } from "../knowledge.js";
-import { asLog, forgetReplies, logChange, normMonth, readLog } from "../stats.js";
+import { asLog, forgetReplies, knownWebsite, logChange, normMonth, readLog } from "../stats.js";
 import { deleteDoc, loadDoc, updateDoc } from "../store.js";
 import { cleanTag, normTags, tagSlug } from "../tags.js";
 import { DEFAULT_RULES, MAX_EXAMPLES, MAX_RULES_CHARS, MAX_STYLE_CHARS, STYLE_KEY, cleanExample, cleanRules, getStyle, normStyle } from "../style.js";
@@ -41,7 +41,7 @@ export async function api(env, request, url) {
       case "POST /api/ai":
       case "POST /api/openai": return json(await apiAi(env, body, who)); // tên cũ, tab admin mở từ trước còn gọi
       case "GET /api/analytics": return json(await apiAnalytics(env, monthParam(env, url)));
-      case "POST /api/analytics": return json(await apiAnalyticsReset(env, body, who));
+      case "POST /api/analytics": return json(body.op === "people" ? await apiAnalyticsPeople(env, body) : await apiAnalyticsReset(env, body, who));
       case "GET /api/log": return json({ month: monthParam(env, url), items: (await readLog(env, monthParam(env, url))).items });
       case "POST /api/log": return json(await apiLogUpdate(env, body, who));
       case "POST /api/suggest": return json(await apiSuggest(env, body));
@@ -610,12 +610,21 @@ export async function apiTest(env, body) {
 export async function apiAnalytics(env, month) {
   const s = normMonth(await loadDoc(env, `stats:${month}`, {}));
   const customers = Object.keys(s.conv).length;
-  const ids = Object.keys(s.botConv);
-  const solvedBy = (id) => s.botConv[id] === "bot" && s.out[id] !== "abandoned";
+  const ids = Object.keys(s.botConv); // hội thoại bot có trả lời
+  const person = (id) => !!s.human[id]; // một người trong team đã trả lời trong hội thoại này
+  // Bot tự xử lý trọn vẹn: bot trả lời, không chuyển người, không ai trong team phải vào, khách không bỏ đi lúc bot hỏi thông tin
+  const solvedBy = (id) => s.botConv[id] === "bot" && !person(id) && s.out[id] !== "abandoned";
   const handoff = ids.filter((id) => s.botConv[id] === "handoff").length;
   const confirmed = ids.filter((id) => solvedBy(id) && s.out[id] === "confirmed").length;
   const resolved = ids.filter(solvedBy).length;
-  const abandoned = ids.filter((id) => s.botConv[id] === "bot" && s.out[id] === "abandoned").length;
+  const abandoned = ids.filter((id) => s.botConv[id] === "bot" && !person(id) && s.out[id] === "abandoned").length;
+  // Hội thoại của bot mà có người vào: sau khi bot chuyển người, hoặc người trong team tự vào
+  const people = ids.filter(person).length;
+  const peopleAfterHandoff = ids.filter((id) => person(id) && s.botConv[id] === "handoff").length;
+  const waiting = handoff - peopleAfterHandoff; // bot đã chuyển người, team chưa trả lời
+  // Hội thoại bot không trả lời: chỉ team trả lời, hoặc chưa ai trả lời
+  const noBot = Object.keys(s.conv).filter((id) => !s.botConv[id]);
+  const teamOnly = noBot.filter(person).length;
   const fbVals = Object.values(s.fb);
   const [y, m] = month.split("-").map(Number);
   const nDays = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -636,10 +645,69 @@ export async function apiAnalytics(env, month) {
   }
   return {
     month, customers, involved: ids.length, resolved, confirmed, assumed: resolved - confirmed, handoff, abandoned,
+    people, peopleAfterHandoff, waiting, teamOnly, noReply: noBot.length - teamOnly,
+    // Hai nhóm cộng lại đúng bằng số hội thoại của bot: bot lo trọn (không chuyển người, không ai trong team vào),
+    // và cần người (có người trả lời, hoặc bot đã chuyển người và đang chờ team)
+    botAlone: ids.length - people - waiting, withPerson: people + waiting,
+    // Số liệu của tháng có từ trước khi bot ghi nhận việc người trong team trả lời: trang admin gọi apiAnalyticsPeople để đếm lại
+    peoplePending: !s.hb && customers + ids.length > 0,
     feedback: { up: fbVals.filter((x) => x === "up").length, down: fbVals.filter((x) => x === "down").length },
     bot: s.bot, days, classified: Object.keys(s.cls).length,
     topics: Object.values(topics).sort((a, b) => b.conv - a.conv),
   };
+}
+
+/* Đếm lại "có người trong team trả lời" cho các hội thoại của một tháng được ghi TRƯỚC khi bot bắt đầu ghi nhận việc đó
+   (số liệu chưa có cờ hb): đọc tin nhắn của từng hội thoại trên Crisp, mỗi lần gọi tối đa PEOPLE_BATCH hội thoại, mỗi hội thoại
+   một request. Trang admin gọi lặp lại tới khi more = false. Hội thoại từ nay về sau thì bot tự ghi lúc nhân viên nhắn. */
+const PEOPLE_BATCH = 25;
+const sessionsOf = (s) => [...new Set([...Object.keys(s.conv), ...Object.keys(s.botConv)])];
+
+export async function apiAnalyticsPeople(env, body) {
+  if (!/^\d{4}-\d{2}$/.test(body.month || "")) bad("Choose a month");
+  const key = `stats:${body.month}`;
+  const s = normMonth(await loadDoc(env, key, {}));
+  const todo = s.hb ? [] : sessionsOf(s).filter((id) => !s.human[id] && !s.hchk?.[id]).slice(0, PEOPLE_BATCH);
+  const found = {}; // hội thoại đã xem → ngày người trong team trả lời lần đầu trong tháng (null = không có ai)
+  let failed = false;
+  const w = todo.length ? await knownWebsite(env) : null;
+  for (const sid of todo) {
+    if (!w) {
+      found[sid] = null; // bot chưa biết website của Crisp: không đọc được, coi như không có ai
+      continue;
+    }
+    try {
+      const messages = (await crisp(env, "GET", `/website/${w}/conversation/${sid}/messages`)) || [];
+      const first = messages.filter((x) => isTeamReply(env, x) && localNow(env, x.timestamp).month === body.month).sort((a, b) => a.timestamp - b.timestamp)[0];
+      found[sid] = first ? localNow(env, first.timestamp).day : null;
+    } catch (e) {
+      // Hội thoại đã bị xoá trên Crisp: bỏ qua nó. Lỗi khác (Crisp bận, hết hạn mức): dừng, lần mở trang sau đếm tiếp.
+      if (/→ 404 /.test(e?.message || "")) found[sid] = null;
+      else {
+        console.warn("[stats] Không đọc được hội thoại để đếm lại:", e?.message || e);
+        failed = true;
+        break;
+      }
+    }
+  }
+  if (!s.hb) {
+    await updateDoc(env, key, (cur) => {
+      const x = normMonth(cur);
+      if (x.hb) return undefined;
+      x.hchk ||= {};
+      for (const [sid, day] of Object.entries(found)) {
+        if (day) x.human[sid] ||= day;
+        x.hchk[sid] = 1;
+      }
+      if (sessionsOf(x).every((id) => x.human[id] || x.hchk[id])) {
+        x.hb = 1; // đã xem hết: từ đây số liệu tháng này đầy đủ
+        delete x.hchk;
+      }
+      return x;
+    });
+  }
+  const a = await apiAnalytics(env, body.month);
+  return { ...a, more: a.peoplePending && !failed };
 }
 
 /* Trang Performance → Reset numbers: đưa mọi số liệu của một tháng về 0 (vd sau giai đoạn chạy thử).

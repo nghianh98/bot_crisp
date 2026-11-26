@@ -7,7 +7,7 @@ import { scheduleAfterReply, scheduleFollowup, unscheduleFollowup } from "./foll
 import { handoffNote } from "./handoff.js";
 import { runSoon } from "./runner.js";
 import { clearState, getState, setState } from "./state.js";
-import { appendLog, markLog, openGaps, recordStats } from "./stats.js";
+import { appendLog, markLog, openGaps, recordHuman, recordStats } from "./stats.js";
 import { tagKeys, tagName, tagOfSegment } from "./tags.js";
 import { clip, list, sleep, uid } from "./util.js";
 
@@ -30,6 +30,7 @@ export async function handleEvent(body, env) {
 export async function onOperatorMessage(env, websiteId, sessionId, m) {
   if (m.from !== "operator" || m.type === "note" || m.automated) return;
   if (isBotMessage(env, m)) return;
+  if (m.type !== "event") await recordHuman(env, sessionId); // cho report: hội thoại này có người trong team trả lời
   if ((await getState(env, sessionId)) === "human") return;
   await setState(env, sessionId, "human");
   await unscheduleFollowup(env, sessionId);
@@ -41,8 +42,9 @@ export async function onVisitorMessage(env, websiteId, sessionId, m) {
 
   // Đếm khách (mọi hội thoại, kể cả khi nhân viên tự xử lý)
   await recordStats(env, (s, day) => {
-    if (s.conv[sessionId]) return false;
-    s.conv[sessionId] = day;
+    if (s.conv[sessionId] && s.w === websiteId) return false;
+    s.conv[sessionId] ||= day;
+    s.w = websiteId; // website của Crisp mà bot phục vụ: trang admin cần nó để đọc hội thoại trên Crisp (stats.js → knownWebsite)
     return true;
   });
   await unscheduleFollowup(env, sessionId); // khách đã nhắn lại → huỷ lời nhắc

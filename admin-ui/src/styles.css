@@ -231,6 +231,7 @@ select.in.inl { padding-right: 28px; background-position: right 9px center; }
 
 /* ---------- Figures (numbers in one strip, not separate cards) ---------- */
 .figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--card); border: 1px solid var(--line); border-radius: var(--r); }
+.figs.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .fig { padding: 16px 18px; border-left: 1px solid var(--line2); min-width: 0; }
 .fig:first-child { border-left: 0; }
 .fig b { display: block; font-size: 26px; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
@@ -404,8 +405,8 @@ pre.page { white-space: pre-wrap; font: 13px/1.55 var(--font); margin: 0; color:
 
 /* ---------- Narrow screens ---------- */
 @media (max-width: 900px) {
-  .figs, .flow { grid-template-columns: 1fr 1fr; }
-  .fig:nth-child(3), .fstep:nth-child(3) { border-left: 0; }
+  .figs, .figs.five, .flow { grid-template-columns: 1fr 1fr; }
+  .fig:nth-child(3), .fig:nth-child(5), .fstep:nth-child(3) { border-left: 0; }
   .fig:nth-child(n + 3), .fstep:nth-child(n + 3) { border-top: 1px solid var(--line2); }
   .fr { grid-template-columns: minmax(0, 1fr); gap: 6px; } /* minmax(0, …): a wide control (a drop-down with a long option) shrinks instead of pushing the page sideways */
   .fr > label, .fr .lb { padding-top: 0; }
@@ -422,7 +423,7 @@ pre.page { white-space: pre-wrap; font: 13px/1.55 var(--font); margin: 0; color:
   .row { flex-wrap: wrap; }
   .row > .acts { width: 100%; justify-content: flex-start; padding-left: 50px; }
   .row.conv > .acts { padding-left: 66px; }
-  .figs { grid-template-columns: 1fr 1fr; }
+  .figs, .figs.five { grid-template-columns: 1fr 1fr; }
   .fig b { font-size: 22px; }
   .tbl th, .tbl td { padding: 10px 12px; }
   .hide-sm { display: none; }

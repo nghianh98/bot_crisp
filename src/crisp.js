@@ -32,6 +32,9 @@ export function freshTimestamp(timestamp, now = Date.now(), maxAgeMs = 10 * 6000
 
 export const isBotMessage = (env, x) => x.from === "operator" && (x.user?.nickname === cfg(env, "BOT_NAME") || String(x.content?.id || "").startsWith("tb-"));
 
+// Một tin do NGƯỜI trong team gửi cho khách: không phải bot, không phải tin tự động của Crisp, không phải ghi chú riêng hay sự kiện
+export const isTeamReply = (env, x) => x.from === "operator" && x.type !== "note" && x.type !== "event" && !x.automated && !isBotMessage(env, x);
+
 export async function crisp(env, method, path, body) {
   const auth = btoa(`${env.CRISP_IDENTIFIER}:${env.CRISP_KEY}`);
   const res = await fetch(`${cfg(env, "CRISP_API_BASE")}/v1${path}`, {
