@@ -14,6 +14,8 @@ worker.js           Cổng vào: nhận webhook của Crisp, mở trang /admin, 
 bot.js              Luồng trả lời khách: trả lời / hỏi thêm / chuyển cho team, nút hỏi ý kiến
 conversation.js     Durable Object của từng hội thoại: gộp tin gửi liên tiếp rồi gọi bot.js trả lời, không bị giới hạn 30 giây
 runner.js           Giao việc trả lời cho conversation.js (thiếu binding CONV thì bot trả lời theo cách cũ, trong 30 giây)
+store.js            Đọc/ghi dữ liệu nhiều hội thoại cùng sửa (hàng đợi nhắc khách, số liệu, nhật ký) mà không đè nhau
+store-object.js     Durable Object giữ các dữ liệu đó (thiếu binding STORE thì dùng KV như cũ)
 retrieval.js        Help center lớn: chọn các bài sát câu hỏi nhất để đưa vào prompt (bảng tra kb:index tạo lúc sync)
 ai.js               Soạn prompt, gọi OpenAI, chọn tag
 handoff.js          Ghi chú bàn giao: private note cho team khi bot chuyển khách (bật/tắt ở Escalation)

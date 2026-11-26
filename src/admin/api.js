@@ -7,7 +7,8 @@ import { handoffNote } from "../handoff.js";
 import { cleanCustomer } from "../crisp.js";
 import { AI_KEY, FOLLOWUP_DEFAULT, GUIDANCE_CATS, MAX_CUSTOM_REASONS, MAX_DAYS_OFF, MAX_FIELDS, MAX_RULE_CHARS, MAX_TAGS, MAX_TEST_QUESTIONS, MODE_LABELS, PRIORITY_DEFAULT, PRIORITY_LEVELS, QUEUE, SETTINGS_FIELDS, SETTINGS_VERSION, TRIGGERS, UPSET_DEFAULT, URGENT_DEFAULT, UTC_OFFSETS, WAITING_DEFAULT, applySettings, cfg, currentMode, effortLevel, keyHint, normEscalation, normFollowup, normQuestions, upgradeSettings, withAiKey, withConfig } from "../config.js";
 import { SYNC, SYNC_DAYS, autoSyncOf, helpOrigin, newSyncJob, normWebUrl, pageKey, rebuildKnowledge, rescheduleSync, selectorError, stepSync, storePage } from "../knowledge.js";
-import { forgetReplies, logChange, normMonth, readLog } from "../stats.js";
+import { asLog, forgetReplies, logChange, normMonth, readLog } from "../stats.js";
+import { deleteDoc, loadDoc, updateDoc } from "../store.js";
 import { cleanTag, normTags, tagSlug } from "../tags.js";
 import { DEFAULT_RULES, MAX_EXAMPLES, MAX_RULES_CHARS, MAX_STYLE_CHARS, STYLE_KEY, cleanExample, cleanRules, getStyle, normStyle } from "../style.js";
 import { localNow, teamStatus } from "../time.js";
@@ -103,7 +104,7 @@ export async function apiState(env, url, who) {
   let meta = (await getJSON(env, "kb:meta")) || {};
   if (meta.pages && !meta.articles) meta = await rebuildKnowledge(env, { kbCfg });
   const month = localNow(env).month;
-  const [log, changelog, queue, style] = await Promise.all([readLog(env, month), getJSON(env, "cfg:changelog", []), getJSON(env, QUEUE, {}), getStyle(env)]);
+  const [log, changelog, queue, style] = await Promise.all([readLog(env, month), getJSON(env, "cfg:changelog", []), loadDoc(env, QUEUE, {}), getStyle(env)]);
   return {
     who,
     month,
@@ -549,7 +550,7 @@ export async function apiTest(env, body) {
 }
 
 export async function apiAnalytics(env, month) {
-  const s = normMonth(await getJSON(env, `stats:${month}`, {}));
+  const s = normMonth(await loadDoc(env, `stats:${month}`, {}));
   const customers = Object.keys(s.conv).length;
   const ids = Object.keys(s.botConv);
   const solvedBy = (id) => s.botConv[id] === "bot" && s.out[id] !== "abandoned";
@@ -588,23 +589,45 @@ export async function apiAnalytics(env, month) {
 export async function apiAnalyticsReset(env, body, who) {
   if (body.op !== "reset") bad("Unknown action");
   if (!/^\d{4}-\d{2}$/.test(body.month || "")) bad("Choose a month");
-  await env.KB.delete(`stats:${body.month}`);
+  await deleteDoc(env, `stats:${body.month}`);
   await logChange(env, who, `Reset the Performance numbers of ${body.month}`);
   return apiAnalytics(env, body.month);
 }
 
 export async function apiLogUpdate(env, body, who = "") {
   const month = /^\d{4}-\d{2}$/.test(body.month || "") ? body.month : localNow(env).month;
-  const log = await readLog(env, month);
   const ids = new Set([].concat(body.ids || [], body.id || []));
-  const hit = log.items.filter((x) => ids.has(x.id));
+  await readLog(env, month); // gộp báo cáo cũ (gaps:YYYY-MM) vào nhật ký nếu chưa gộp
+  // Bot có thể đang ghi câu trả lời mới vào nhật ký cùng lúc: sửa qua updateDoc để không đè mất dòng nào
+  let hit = [];
+  let left = new Set(); // các hội thoại vẫn còn câu trả lời trong nhật ký sau khi sửa
+  await updateDoc(env, `log:${month}`, (raw) => {
+    const log = asLog(raw);
+    hit = log.items.filter((x) => ids.has(x.id));
+    if (!hit.length) return undefined;
+    if (body.remove === true) {
+      log.items = log.items.filter((x) => !ids.has(x.id));
+    } else if (body.del === true) {
+      // Xoá hẳn khỏi trang Suggestions (không còn ở Open lẫn Handled). Câu trả lời của bot vẫn nằm ở trang Conversations,
+      // chỉ bỏ dấu "thiếu kiến thức". Mục kiểu cũ (legacy) chỉ hiện ở Suggestions nên bỏ luôn khỏi nhật ký.
+      log.items = log.items.filter((x) => !(ids.has(x.id) && x.legacy));
+      for (const it of hit) {
+        it.gap = false;
+        delete it.st;
+      }
+    } else {
+      for (const it of hit) {
+        if (body.st === "fixed" || body.st === "dismissed") it.st = body.st;
+        else delete it.st;
+      }
+    }
+    left = new Set(log.items.map((x) => x.sid).filter(Boolean));
+    return log;
+  });
   if (!hit.length) bad("Conversation not found. Reload the page.");
   if (body.remove === true) {
     // Trang Conversations → Delete: xoá hẳn câu trả lời khỏi nhật ký (vd hội thoại team tự test). Nó biến mất ở
     // Conversations, Suggestions, Overview và được trừ khỏi số liệu tháng đó (stats.js → forgetReplies). Không hoàn tác được.
-    log.items = log.items.filter((x) => !ids.has(x.id));
-    await putJSON(env, `log:${month}`, log);
-    const left = new Set(log.items.map((x) => x.sid).filter(Boolean));
     await forgetReplies(env, month, hit, left);
     // Hội thoại bị xoá hết: bỏ luôn lời nhắc đang chờ gửi cho nó, để bot không nhắn thêm vào chat đó và không đếm lại.
     // (Trạng thái "đã chuyển người / nhân viên đang xử lý" của hội thoại thì giữ: nó quyết định bot có được trả lời không.)
@@ -614,21 +637,6 @@ export async function apiLogUpdate(env, body, who = "") {
     await logChange(env, who, `Deleted ${hit.length} bot ${hit.length === 1 ? "reply" : "replies"} from Conversations${convs ? ` (${convs} whole conversation${convs === 1 ? "" : "s"})` : ""}`);
     return { removed: hit.map((x) => x.id), nudges };
   }
-  if (body.del === true) {
-    // Xoá hẳn khỏi trang Suggestions (không còn ở Open lẫn Handled). Câu trả lời của bot vẫn nằm ở trang Conversations,
-    // chỉ bỏ dấu "thiếu kiến thức". Mục kiểu cũ (legacy) chỉ hiện ở Suggestions nên bỏ luôn khỏi nhật ký.
-    log.items = log.items.filter((x) => !(ids.has(x.id) && x.legacy));
-    for (const it of hit) {
-      it.gap = false;
-      delete it.st;
-    }
-  } else {
-    for (const it of hit) {
-      if (body.st === "fixed" || body.st === "dismissed") it.st = body.st;
-      else delete it.st;
-    }
-  }
-  await putJSON(env, `log:${month}`, log);
   return { items: hit };
 }
 

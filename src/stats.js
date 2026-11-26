@@ -2,6 +2,7 @@
 // Thống kê theo tháng, nhật ký câu trả lời của bot, nhật ký thay đổi trên trang /admin.
 import { LOG_MAX } from "./config.js";
 import { localNow } from "./time.js";
+import { loadDoc, updateDoc } from "./store.js";
 import { clip, getJSON, putJSON } from "./util.js";
 
 export const emptyMonth = () => ({
@@ -22,31 +23,38 @@ export function normMonth(x) {
   return s;
 }
 
-// Mỗi tháng 1 key KV; chỉ ghi khi có thay đổi (tiết kiệm hạn mức ghi của gói free)
+// Mỗi tháng 1 tài liệu (store.js); chỉ ghi khi có thay đổi. mutate(s, day) trả về false = không đổi gì.
+// mutate có thể được gọi lại khi hội thoại khác vừa ghi số liệu: chỉ được sửa s, không làm việc gì khác trong đó.
 export async function recordStats(env, mutate) {
   if (!env.KB) return;
   try {
     const { month, day } = localNow(env);
-    const key = `stats:${month}`;
-    const s = normMonth(await getJSON(env, key, {}));
-    if (mutate(s, day) === false) return;
-    await putJSON(env, key, s);
+    await updateDoc(env, `stats:${month}`, (cur) => {
+      const s = normMonth(cur);
+      return mutate(s, day) === false ? undefined : s;
+    });
   } catch (e) {
     console.warn("[stats] Lỗi:", e?.message || e);
   }
 }
 
 // Nhật ký câu trả lời của bot theo tháng: {items:[...], legacy:true khi đã gộp gaps:YYYY-MM cũ}
+export const asLog = (raw) => (Array.isArray(raw) ? { items: raw } : raw && Array.isArray(raw.items) ? raw : { items: [] });
+
 export async function readLog(env, month, migrate = true) {
-  const raw = await getJSON(env, `log:${month}`, null);
-  const log = Array.isArray(raw) ? { items: raw } : raw && Array.isArray(raw.items) ? raw : { items: [] };
+  const key = `log:${month}`;
+  let log = asLog(await loadDoc(env, key));
   if (migrate && !log.legacy && env.KB) {
-    const gaps = await getJSON(env, `gaps:${month}`, []);
+    const gaps = await getJSON(env, `gaps:${month}`, []); // báo cáo cũ: chỉ có trong KV
     if (Array.isArray(gaps) && gaps.length) {
       const old = gaps.map((g, i) => ({ id: `g${i}${(Date.parse(g.at) || 0).toString(36)}`, t: Date.parse(g.at) || 0, q: clip(g.q, 300, true), gap: true, legacy: true }));
-      log.items = [...old, ...log.items].sort((a, b) => a.t - b.t).slice(-LOG_MAX);
-      log.legacy = true;
-      await putJSON(env, `log:${month}`, log);
+      await updateDoc(env, key, (raw) => {
+        log = asLog(raw);
+        if (log.legacy) return undefined; // nơi khác vừa gộp xong
+        log.items = [...old, ...log.items].sort((a, b) => a.t - b.t).slice(-LOG_MAX);
+        log.legacy = true;
+        return log;
+      });
     }
   }
   return log;
@@ -55,11 +63,12 @@ export async function readLog(env, month, migrate = true) {
 export async function appendLog(env, entry) {
   if (!env.KB) return;
   try {
-    const month = localNow(env).month;
-    const log = await readLog(env, month, false);
-    log.items.push(entry);
-    log.items = log.items.slice(-LOG_MAX);
-    await putJSON(env, `log:${month}`, log);
+    await updateDoc(env, `log:${localNow(env).month}`, (raw) => {
+      const log = asLog(raw);
+      log.items.push(entry);
+      log.items = log.items.slice(-LOG_MAX);
+      return log;
+    });
   } catch (e) {
     console.warn("[log] Lỗi:", e?.message || e);
   }
@@ -68,12 +77,13 @@ export async function appendLog(env, entry) {
 export async function markLog(env, sessionId, patch) {
   if (!env.KB) return;
   try {
-    const month = localNow(env).month;
-    const log = await readLog(env, month, false);
-    const it = [...log.items].reverse().find((x) => x.sid === sessionId);
-    if (!it) return;
-    Object.assign(it, patch);
-    await putJSON(env, `log:${month}`, log);
+    await updateDoc(env, `log:${localNow(env).month}`, (raw) => {
+      const log = asLog(raw);
+      const it = log.items.findLast((x) => x.sid === sessionId);
+      if (!it) return undefined;
+      Object.assign(it, patch);
+      return log;
+    });
   } catch (e) {
     console.warn("[log] Lỗi:", e?.message || e);
   }
@@ -84,33 +94,34 @@ export async function markLog(env, sessionId, patch) {
    Từng câu: trừ số câu trả lời, số lần hỏi thêm thông tin, thiếu kiến thức, khách bực, chuyển người (theo ngày và cả tháng).
    Hội thoại không còn câu nào: bỏ hẳn khỏi thống kê (khách, bot tham gia, kết quả, đánh giá, chủ đề). Số không xuống dưới 0. */
 export async function forgetReplies(env, month, gone, left) {
-  const key = `stats:${month}`;
-  const s = normMonth(await getJSON(env, key, {}));
-  const dec = (o, k) => {
-    if (o && o[k] > 0) o[k]--;
-  };
-  const first = {}; // hội thoại → câu trả lời sớm nhất trong số vừa xoá
-  for (const x of gone) {
-    if (x.legacy) continue; // mục của báo cáo cũ: không nằm trong số liệu này
-    const d = s.days[localNow(env, x.t).day];
-    dec(s.bot, "answers");
-    dec(d, "answers");
-    if (x.act === "ask_info") dec(s.bot, "askInfo");
-    if (x.gap) dec(s.bot, "gaps");
-    if (x.urg) dec(s.bot, "urgent");
-    // Lần chuyển người được đếm ở câu trả lời đầu tiên chuyển (ho = hội thoại đã chuyển từ trước)
-    if (x.act === "handoff" && !x.ho) {
-      dec(s.bot, "handoffs");
-      dec(d, "handoffs");
+  await updateDoc(env, `stats:${month}`, (cur) => {
+    const s = normMonth(cur);
+    const dec = (o, k) => {
+      if (o && o[k] > 0) o[k]--;
+    };
+    const first = {}; // hội thoại → câu trả lời sớm nhất trong số vừa xoá
+    for (const x of gone) {
+      if (x.legacy) continue; // mục của báo cáo cũ: không nằm trong số liệu này
+      const d = s.days[localNow(env, x.t).day];
+      dec(s.bot, "answers");
+      dec(d, "answers");
+      if (x.act === "ask_info") dec(s.bot, "askInfo");
+      if (x.gap) dec(s.bot, "gaps");
+      if (x.urg) dec(s.bot, "urgent");
+      // Lần chuyển người được đếm ở câu trả lời đầu tiên chuyển (ho = hội thoại đã chuyển từ trước)
+      if (x.act === "handoff" && !x.ho) {
+        dec(s.bot, "handoffs");
+        dec(d, "handoffs");
+      }
+      if (x.sid && (!first[x.sid] || x.t < first[x.sid].t)) first[x.sid] = x;
     }
-    if (x.sid && (!first[x.sid] || x.t < first[x.sid].t)) first[x.sid] = x;
-  }
-  for (const [sid, x] of Object.entries(first)) {
-    if (left.has(sid)) continue;
-    if (s.botConv[sid]) dec(s.days[localNow(env, x.t).day], "involved");
-    for (const k of ["conv", "cls", "cat", "botConv", "fb", "out"]) delete s[k][sid];
-  }
-  await putJSON(env, key, s);
+    for (const [sid, x] of Object.entries(first)) {
+      if (left.has(sid)) continue;
+      if (s.botConv[sid]) dec(s.days[localNow(env, x.t).day], "involved");
+      for (const k of ["conv", "cls", "cat", "botConv", "fb", "out"]) delete s[k][sid];
+    }
+    return s;
+  });
 }
 
 export async function logChange(env, who, what) {

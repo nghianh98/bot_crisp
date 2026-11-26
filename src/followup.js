@@ -5,33 +5,36 @@ import { crisp, isBotMessage, sendMessage } from "./crisp.js";
 import { runSoon } from "./runner.js";
 import { getState } from "./state.js";
 import { recordStats } from "./stats.js";
-import { getJSON, putJSON } from "./util.js";
+import { updateDoc } from "./store.js";
 
-// Hàng đợi nhắc khách: 1 key KV {sessionId: {w, step, kind, from, due}}, cron mỗi phút xử lý mục đến hạn
+// Hàng đợi nhắc khách: 1 tài liệu {sessionId: {w, step, kind, from, due}}, cron mỗi phút xử lý mục đến hạn.
+// Nhiều hội thoại sửa hàng đợi cùng lúc, nên mọi lần sửa đi qua updateDoc (store.js) để không đè mất lịch của nhau.
 export async function scheduleFollowup(env, sessionId, entry) {
   if (!env.KB) return;
-  const q = (await getJSON(env, QUEUE)) || {};
-  q[sessionId] = entry;
-  await putJSON(env, QUEUE, q);
+  await updateDoc(env, QUEUE, (q) => ({ ...(q || {}), [sessionId]: entry }));
 }
 
 export async function unscheduleFollowup(env, sessionId) {
   if (!env.KB) return;
-  const q = await getJSON(env, QUEUE);
-  if (!q || !q[sessionId]) return;
-  delete q[sessionId];
-  await putJSON(env, QUEUE, q);
+  await updateDoc(env, QUEUE, (q) => {
+    if (!q || !q[sessionId]) return undefined;
+    delete q[sessionId];
+    return q;
+  });
 }
 
 /** Bỏ lời nhắc đang chờ của nhiều hội thoại trong một lần ghi (vd các hội thoại vừa bị xoá ở trang Conversations). → số lời nhắc đã bỏ */
 export async function unscheduleFollowups(env, sessionIds) {
   if (!env.KB) return 0;
-  const q = await getJSON(env, QUEUE);
-  const hit = [...new Set(sessionIds || [])].filter((sid) => q && q[sid]);
-  if (!hit.length) return 0;
-  for (const sid of hit) delete q[sid];
-  await putJSON(env, QUEUE, q);
-  return hit.length;
+  let n = 0;
+  await updateDoc(env, QUEUE, (q) => {
+    const hit = [...new Set(sessionIds || [])].filter((sid) => q && q[sid]);
+    n = hit.length;
+    if (!n) return undefined;
+    for (const sid of hit) delete q[sid];
+    return q;
+  });
+  return n;
 }
 
 export async function scheduleAfterReply(env, websiteId, sessionId, action) {
@@ -79,12 +82,16 @@ export function claimDue(q, now, max) {
 // đồng thời ghi đè các lịch nhắc webhook vừa thêm/huỷ trong lúc đó.
 export async function processFollowups(env, { reply } = {}) {
   if (!env.KB) return;
-  const q = await getJSON(env, QUEUE);
-  if (!q || !Object.keys(q).length) return;
   const now = Date.now();
-  const [due, rest, changed] = claimDue(q, now, Number(cfg(env, "FOLLOWUPS_PER_RUN")));
-  if (!changed) return;
-  await putJSON(env, QUEUE, rest);
+  let due = [];
+  await updateDoc(env, QUEUE, (q) => {
+    due = [];
+    if (!q || !Object.keys(q).length) return undefined;
+    const [d, rest, changed] = claimDue(q, now, Number(cfg(env, "FOLLOWUPS_PER_RUN")));
+    if (!changed) return undefined;
+    due = d;
+    return rest;
+  });
   if (!due.length) return;
 
   env = await withConfig(env); // chỉ đọc cài đặt khi thật sự có việc
@@ -124,10 +131,13 @@ export async function processFollowups(env, { reply } = {}) {
     }
   }
   if (Object.keys(later).length) {
-    // Đọc lại hàng đợi (webhook có thể đã đổi trong lúc xử lý) rồi chỉ thêm lịch mới, không đè lịch có sẵn của hội thoại đó
-    const q2 = (await getJSON(env, QUEUE)) || {};
-    for (const [sid, e] of Object.entries(later)) if (!q2[sid]) q2[sid] = e;
-    await putJSON(env, QUEUE, q2);
+    // Webhook có thể đã đổi hàng đợi trong lúc xử lý: chỉ thêm lịch mới, không đè lịch có sẵn của hội thoại đó
+    await updateDoc(env, QUEUE, (q2) => {
+      q2 ||= {};
+      let added = false;
+      for (const [sid, e] of Object.entries(later)) if (!q2[sid]) { q2[sid] = e; added = true; }
+      return added ? q2 : undefined;
+    });
   }
   if (ops.length) {
     await recordStats(env, (s) => {

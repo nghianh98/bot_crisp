@@ -31,6 +31,8 @@ import { cronSync } from "./knowledge.js";
 
 // Durable Object lo việc trả lời từng hội thoại (không bị giới hạn 30 giây sau webhook): xem conversation.js
 export { Conversation } from "./conversation.js";
+// Durable Object giữ hàng đợi nhắc khách, số liệu và nhật ký (nhiều hội thoại cùng sửa mà không đè nhau): xem store.js
+export { Store } from "./store-object.js";
 
 export default {
   async fetch(request, env, ctx) {
@@ -58,7 +60,7 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    // Mỗi phút: tiếp tục / bắt đầu đồng bộ kiến thức khi tới hạn, và gửi lời nhắc khách tới hạn. Lúc rảnh chỉ tốn 2 lần đọc KV.
+    // Mỗi phút: tiếp tục / bắt đầu đồng bộ kiến thức khi tới hạn, và gửi lời nhắc khách tới hạn. Lúc rảnh chỉ tốn 1 lần đọc KV và 1 lần đọc hàng đợi.
     ctx.waitUntil(cronSync(env).catch((e) => console.error("[kb] Lỗi:", e?.stack || e)));
     ctx.waitUntil(processFollowups(env, { reply: respond }).catch((e) => console.error("[followup] Lỗi:", e?.stack || e)));
   },
