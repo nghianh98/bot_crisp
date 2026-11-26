@@ -11,8 +11,10 @@
    Một hội thoại trên Crisp sống rất lâu (cùng một khách quay lại nhiều lần), nên mỗi dòng là một LẦN LIÊN HỆ: bắt đầu ở tin đầu
    tiên của khách sau khi hội thoại được Resolve, hoặc sau một quãng im lặng dài. Câu hỏi = loạt tin đầu của khách trước khi
    có ai trả lời; các tin sau của khách trong lần đó là phần hỏi thêm.
-   Không xuất tên, email, số điện thoại của khách. Nội dung tin nhắn giữ nguyên như khách viết. */
-import { FEEDBACK_ID } from "./config.js";
+   Không xuất tên, email, số điện thoại của khách. Nội dung tin nhắn giữ nguyên như khách viết, trừ hai chỗ dọn dẹp:
+   email thì bỏ phần chữ ký, điều khoản và thư cũ trích lại (emailBody); mã collaborator khách gửi thì che đi (hideCodes).
+   Chat test của team bỏ qua theo danh sách team lưu trong hộp thoại xuất (skipList). */
+import { FEEDBACK_ID, cfg } from "./config.js";
 import { crisp, isBotMessage, isTeamReply } from "./crisp.js";
 import { knownWebsite, logChange } from "./stats.js";
 import { tagOfSegment } from "./tags.js";
@@ -26,9 +28,56 @@ const MAX_CHATS = 3000; // hội thoại tối đa mỗi lần xuất
 const MSG_PAGES = 3; // số loạt tin đọc tối đa cho một hội thoại
 const QUIET_MS = 12 * 3600000; // im lặng lâu hơn thế này rồi khách nhắn lại → tính là một lần liên hệ mới
 
+/* Danh sách "chat không đưa vào file" team lưu (mỗi dòng một mục) → { sessions, emails, domains }.
+   Một dòng có thể là link hội thoại trên Crisp hoặc session id, một địa chỉ email, hoặc @tên-miền. Dòng khác thì bỏ qua. */
+export function skipList(text) {
+  const out = { sessions: new Set(), emails: new Set(), domains: new Set() };
+  for (const line of String(text || "").split(/[\n,;]+/)) {
+    const l = line.trim().toLowerCase();
+    const session = l.match(/session_[0-9a-f-]{8,}/)?.[0];
+    if (session) out.sessions.add(session);
+    else if (/^@[\w.-]+\.[a-z]{2,}$/.test(l)) out.domains.add(l);
+    else if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(l)) out.emails.add(l);
+  }
+  return out;
+}
+
+export function isSkipped(skip, chat) {
+  if (skip.sessions.has(String(chat.session_id || "").toLowerCase())) return true;
+  const email = String(chat.meta?.email || "").trim().toLowerCase();
+  return !!email && (skip.emails.has(email) || skip.domains.has(email.slice(email.lastIndexOf("@"))));
+}
+
+// Dòng mở đầu phần không phải nội dung của một email: dấu ngăn chữ ký, lời chào cuối thư kèm tên, điều khoản bảo mật, thư cũ trích lại
+const EMAIL_CUT = [
+  /^--\s*$/,
+  /^[-_]{5,}\s*$/,
+  /^-{2,}\s*(original message|forwarded message)/i,
+  /^(on|le|el|il giorno|am|op)\b.{5,200}\b(wrote|écrit|escribió|ha scritto|schrieb|schreef)\s*:?\s*$/i,
+  /^from:\s.+/i,
+  /^(sent from my|inviato da|enviado desde|envoyé de)\b/i,
+  /^(yours\s+(sincerely|faithfully|truly)|(best|kind|warm)\s+regards|best wishes|regards|sincerely|cordiali saluti|distinti saluti|saludos|cordialement|mit freundlichen gr(ü|ue)(ß|ss)en)\b[\s,.!]*.{0,80}$/i,
+  /^(this e-?mail|this message)\b.{0,120}\b(confidential|intended)/i,
+  /^(confidentiality notice|disclaimer)\b/i,
+];
+
+/** Nội dung khách viết trong một email: cắt từ chữ ký / điều khoản / thư cũ trở đi, bỏ các dòng trích lại (">"). Không bao giờ trả về rỗng. */
+export function emailBody(text) {
+  const kept = [];
+  for (const line of String(text || "").replace(/\r\n?/g, "\n").split("\n")) {
+    const l = line.trim();
+    if (kept.length && EMAIL_CUT.some((re) => re.test(l))) break; // dòng đầu tiên luôn được giữ
+    if (!l.startsWith(">")) kept.push(line);
+  }
+  return kept.join("\n").trim() || String(text || "").trim();
+}
+
+/** Mã collaborator (4 số) khách gửi kèm chữ "collab code" / "collaborator code": che đi, file xuất không cần nó */
+export const hideCodes = (text) => String(text || "").replace(/(collab\w*\s+(?:request\s+)?code\b[^\d\n]{0,25})\d{4}\b/gi, "$1••••");
+
 // Chữ của một tin khách gửi. "" = không phải thứ khách hỏi (bấm nút đánh giá của bot, loại tin không có chữ)
 function customerText(x) {
-  if (x.type === "text" && typeof x.content === "string") return x.content;
+  if (x.type === "text" && typeof x.content === "string") return hideCodes(x.origin === "email" ? emailBody(x.content) : x.content);
   if (x.type === "file") return `[file: ${x.content?.name || "attachment"}]`;
   if (x.type === "audio") return "[voice message]";
   if (x.type === "picker" && x.content?.id !== FEEDBACK_ID) return x.content?.choices?.find((c) => c.selected)?.label || "";
@@ -108,7 +157,7 @@ function crispProblem(e) {
 const idOf = (x) => x.fingerprint ?? `${x.timestamp}:${x.from}:${x.type}`;
 
 /* Một phần của lần xuất. body: { days } ở lần gọi đầu, rồi { range, cursor } của lần trước.
-   → { rows, website, range: { from, to }, cursor (null = xong), scanned (số hội thoại đã đọc), truncated } */
+   → { rows, website, range: { from, to }, cursor (null = xong), scanned (số hội thoại đã đọc), skipped (số chat test đã bỏ qua), truncated } */
 export async function exportQuestions(env, body, who) {
   const now = Date.now();
   const first = !body.range;
@@ -128,6 +177,8 @@ export async function exportQuestions(env, body, who) {
   let page = int(body.cursor?.page, 1);
   let i = int(body.cursor?.i, 0);
   let n = int(body.cursor?.n, 0);
+  let k = int(body.cursor?.k, 0); // số hội thoại bỏ qua vì nằm trong danh sách chat test
+  const skip = skipList(cfg(env, "EXPORT_SKIP"));
   if (first) await logChange(env, who, `Exported customer questions from Crisp (last ${Number(body.days)} days)`);
 
   const rows = [];
@@ -153,6 +204,10 @@ export async function exportQuestions(env, body, who) {
       }
       const chat = chats[i];
       if (!chat?.session_id) continue;
+      if (isSkipped(skip, chat)) {
+        k++; // chat test của team: không đọc tin nhắn, không tốn request
+        continue;
+      }
       n++;
       const path = `/website/${w}/conversation/${chat.session_id}/messages`;
       let msgs;
@@ -180,5 +235,5 @@ export async function exportQuestions(env, body, who) {
       i = 0;
     }
   }
-  return { rows, website: w, range: { from, to }, cursor: done ? null : { page, i, n }, scanned: n, truncated };
+  return { rows, website: w, range: { from, to }, cursor: done ? null : { page, i, n, k }, scanned: n, skipped: k, truncated };
 }

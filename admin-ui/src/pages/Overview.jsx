@@ -1,9 +1,9 @@
-// Overview: how the bot is doing, this month's numbers, to-dos, connections, latest replies.
+// Overview: how the bot is doing right now, to-dos, connections, latest replies. The month's numbers are on the Performance page.
 import { useEffect } from 'react';
-import { Chips, Fig } from '../components/common.jsx';
+import { Chips } from '../components/common.jsx';
 import { Header } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
-import { fmtClock, fmtDay, fmtTime, monthLabel, n, pct, plural, tzLabel } from '../lib/format.js';
+import { fmtClock, fmtDay, fmtTime, plural, tzLabel } from '../lib/format.js';
 import { useAnalytics } from '../lib/hooks.js';
 import { get, set, useStore } from '../lib/store.js';
 
@@ -78,7 +78,7 @@ function Status({ kind, mark }) {
 
 export default function Overview() {
 	const { S } = useStore();
-	const { data: a, done } = useAnalytics(S.month, { quiet: true });
+	const { data: a, done } = useAnalytics(S.month, { quiet: true }); // for the "rated not helpful" to-do
 	// Opened after a while (the page was left open, or you came back from another page): read the bot's state again, so
 	// the working status and the latest replies below are the current ones
 	useEffect(() => {
@@ -108,7 +108,7 @@ export default function Overview() {
 		return (
 			<>
 				{head}
-				<p className="loading">Loading numbers…</p>
+				<p className="loading">Loading…</p>
 			</>
 		);
 	}
@@ -126,28 +126,6 @@ export default function Overview() {
 	return (
 		<>
 			{head}
-			<section className="sec">
-				<div className="sec-h">
-					<h2>{monthLabel(S.month)}</h2>
-					<a href="#performance">See performance</a>
-				</div>
-				{/* Of all conversations: the ones the bot replied in, then those split in two: the bot did it all, or a person was needed */}
-				<div className="figs five">
-					<Fig value={n(a?.customers)} label="conversations" />
-					<Fig value={n(a?.involved)} label="with the bot" sub={`${pct(a?.involved, a?.customers)} of all conversations`} />
-					<Fig value={n(a?.botAlone)} label="handled 100% by the bot" sub={`${pct(a?.botAlone, a?.involved)} of the bot's chats`} />
-					<Fig
-						value={n(a?.withPerson)}
-						label="needed a person"
-						sub={a?.peoplePending ? 'counting earlier chats…' : a?.withPerson ? `${n(a.people)} answered by the team, ${n(a.waiting)} waiting` : `${pct(0, a?.involved)} of the bot's chats`}
-					/>
-					<Fig
-						value={n(S.pending)}
-						label="questions without an answer"
-						sub={S.pending ? <a href="#suggestions">See suggestions</a> : 'all handled'}
-					/>
-				</div>
-			</section>
 			<section className="sec">
 				<h2>To do</h2>
 				<div className="rows">

@@ -15,7 +15,7 @@ import { buildIndex, loadKnowledge, rank, select, splitArticles } from "../src/r
 import { callAI, generateReply, notesBlock } from "../src/ai.js";
 import { callClaude, claudeRequest, listClaudeModels } from "../src/claude.js";
 import { UserError } from "../src/util.js";
-import { BUDGET, contactRows, exportQuestions } from "../src/questions.js";
+import { BUDGET, contactRows, emailBody, exportQuestions, hideCodes, isSkipped, skipList } from "../src/questions.js";
 import { csvCell, questionsCsv } from "../admin-ui/src/lib/questions.js";
 
 const env = { BOT_NAME: "Bot" };
@@ -951,7 +951,7 @@ test("export questions: reads Crisp a part at a time and carries on from the cur
   assert.deepEqual([first.pathname, first.searchParams.get("per_page"), first.searchParams.get("order_date_created"), first.searchParams.get("filter_date_start")], ["/v1/website/web1/conversations/1", "20", "1", new Date(r1.range.from).toISOString()]);
   assert.deepEqual([Math.round((r1.range.to - r1.range.from) / 86400000), r1.website], [30, "web1"]);
   assert.ok(calls1.length <= BUDGET + 2 && calls1.length >= BUDGET); // it stops when its share of Crisp requests is used
-  assert.deepEqual(r1.cursor, { page: 2, i: 13, n: 33 });
+  assert.deepEqual(r1.cursor, { page: 2, i: 13, n: 33, k: 0 });
   assert.equal(read(calls1).includes("c7+older"), true); // the older conversation is read back to the start of the period
   // The second call carries on exactly where the first stopped, to the end
   const calls2 = await withFetch(crispSays, async () => (r2 = await exportQuestions(e, { range: r1.range, cursor: r1.cursor }, "An")));
@@ -999,4 +999,51 @@ test("export questions: the CSV opens cleanly in a spreadsheet and can't run for
   assert.equal(csv.charCodeAt(0), 0xfeff);
   assert.equal(lines[0].slice(1), "Date,Question,Follow-up messages,Topic,Channel,Answered by,Resolved,Country,Other segments,Conversation in Crisp");
   assert.equal(lines[1], '2026-11-26 20:03,"How do I add\na language?","still stuck\n\nthanks",Translation,Email,"Bot, then team",Yes,DE,vip,https://app.crisp.chat/website/web1/inbox/session_1/');
+});
+
+test("export questions: test chats on the saved list are left out, without reading them", async () => {
+  const skip = skipList("https://app.crisp.chat/website/web1/inbox/session_aaaa1111-2222/\n Tester@Example.com \n@ourteam.io\nnot an entry\nsession_bbbb3333-4444");
+  assert.deepEqual([[...skip.sessions], [...skip.emails], [...skip.domains]], [["session_aaaa1111-2222", "session_bbbb3333-4444"], ["tester@example.com"], ["@ourteam.io"]]);
+  assert.deepEqual(
+    [{ session_id: "session_aaaa1111-2222" }, { session_id: "session_x", meta: { email: "TESTER@example.com" } }, { session_id: "session_y", meta: { email: "linh@ourteam.io" } }, { session_id: "session_z", meta: { email: "merchant@shop.com" } }, { session_id: "session_w" }].map((c) => isSkipped(skip, c)),
+    [true, true, true, false, false]
+  );
+  // The list comes from the saved settings; a skipped conversation costs no Crisp request
+  const month = localNow({}).month;
+  const now = Date.now();
+  const KB = fakeKV({ [`stats:${month}`]: JSON.stringify({ w: "web1", conv: {}, bot: {}, days: {} }), "cfg:settings": JSON.stringify({ v: 3, exportSkip: "session_0001aaaa-0001\n@ourteam.io" }) });
+  const e = await withConfig({ KB, CRISP_IDENTIFIER: "i", CRISP_KEY: "k", BOT_NAME: "Bot" });
+  const chats = [
+    { session_id: "session_0001aaaa-0001", created_at: now - HOUR, meta: {} },
+    { session_id: "session_0002bbbb-0002", created_at: now - HOUR, meta: { email: "merchant@shop.com" } },
+    { session_id: "session_0003cccc-0003", created_at: now - HOUR, meta: { email: "linh@ourteam.io" } },
+  ];
+  let r;
+  const calls = await withFetch(
+    (c) => new Response(JSON.stringify({ error: false, data: c.url.includes("/conversations/") ? chats : [msg("user", "How do I add a language?", now - HOUR)] })),
+    async () => (r = await exportQuestions(e, { days: 7 }, "An"))
+  );
+  assert.deepEqual([r.scanned, r.skipped, r.rows.map((x) => x.sid)], [1, 2, ["session_0002bbbb-0002"]]);
+  assert.deepEqual(calls.filter((c) => c.url.includes("/messages")).map((c) => /conversation\/([^/]+)\//.exec(c.url)[1]), ["session_0002bbbb-0002"]);
+  // The list is an ordinary setting: saved from the export dialog
+  await apiSettings(e, { settings: { exportSkip: "session_0001aaaa-0001\nsession_0009dddd-0009" } }, "An");
+  assert.equal((await withConfig({ KB })).EXPORT_SKIP, "session_0001aaaa-0001\nsession_0009dddd-0009");
+});
+
+test("export questions: an email keeps what the customer wrote, not the signature, the legal footer or the quoted thread", () => {
+  const signed = "Thank you our collab code is 1234.\n\nYours Sincerely,Jane Roe\nHead of Client Relations\nThe Example Clinic\n\nThis email and any attachments to it may be confidential and are intended solely for the addressee.";
+  assert.equal(emailBody(signed), "Thank you our collab code is 1234.");
+  assert.equal(emailBody("Yes please go ahead.\n\nOn Tue, 24 Nov 2026 at 10:02, Support <support@example.com> wrote:\n> Shall we proceed?\n> Thanks"), "Yes please go ahead.");
+  assert.equal(emailBody("Line one\n> quoted earlier\nLine two\n-- \nJane\n+1 555 0100"), "Line one\nLine two");
+  assert.equal(emailBody("Hi,\nPlease check the two pages below.\nThank you.\n\nSent from my iPhone"), "Hi,\nPlease check the two pages below.\nThank you.");
+  // An email that is only a sign-off, or has no extras, is kept as it is
+  assert.equal(emailBody("Best regards, Robin"), "Best regards, Robin");
+  assert.equal(emailBody("Could you check whether the language redirects are involved?\nPlease send your findings before making any changes. Thank you."), "Could you check whether the language redirects are involved?\nPlease send your findings before making any changes. Thank you.");
+  // A collaborator code is hidden wherever the customer sent it; other numbers stay
+  assert.equal(hideCodes("our collab code is 1234, and the Collaborator request code: 5678. Order 9012 from 2026."), "our collab code is ••••, and the Collaborator request code: ••••. Order 9012 from 2026.");
+  // Only emails are trimmed: a chat message that ends with a sign-off stays whole
+  const e = { __tags: { prefix: "issue-", items: [], segments: {} }, BOT_NAME: "Bot" };
+  const t = 1_800_000_000_000;
+  const rows = contactRows(e, { session_id: "s", meta: {} }, [{ ...msg("user", signed, t), origin: "email" }, { ...msg("user", "Please proceed.\n\nBest regards,\nRobin", t + 13 * HOUR), origin: "chat" }], t - HOUR, t + 20 * HOUR);
+  assert.deepEqual(rows.map((r) => [r.origin, r.q]), [["email", "Thank you our collab code is ••••."], ["chat", "Please proceed.\n\nBest regards,\nRobin"]]);
 });

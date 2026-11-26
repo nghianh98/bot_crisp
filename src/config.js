@@ -77,6 +77,7 @@ export const DEFAULTS = {
   CRISP_API_BASE: "https://api.crisp.chat",
   OPENAI_BASE_URL: "https://api.openai.com",
   ANTHROPIC_BASE_URL: "https://api.anthropic.com",
+  EXPORT_SKIP: "",
 };
 
 // Tag mặc định cho bot mới (issue-<key> trong Crisp). Team sửa danh sách cho từng sản phẩm trên /admin → Tag
@@ -220,6 +221,9 @@ export const SETTINGS_FIELDS = {
   claudeModel: { env: "ANTHROPIC_MODEL", label: "Claude model", max: 60, required: true },
   effort: { env: "OPENAI_REASONING_EFFORT", label: "Reasoning effort", values: ["off", "low", "medium", "high"] },
   customerImages: { env: "CUSTOMER_IMAGES", label: "Images from customers", values: ["on", "off"] },
+  // Conversations → Export questions: các chat test của team không đưa vào file. Mỗi dòng một link hội thoại trên Crisp
+  // (hoặc session id), một email của người test, hoặc @tên-miền cho cả công ty (questions.js → skipList).
+  exportSkip: { env: "EXPORT_SKIP", label: "Chats left out of exports", max: 6000, multiline: true },
 };
 
 export const LOG_MAX = 300;
