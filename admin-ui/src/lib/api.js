@@ -15,6 +15,6 @@ export async function api(path, body) {
     setTimeout(() => location.reload(), 1500);
     throw new Error(data.error || "Session expired");
   }
-  if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `Error ${res.status}`), { code: data.code }); // code: which field the error is about, when the server says
   return data;
 }

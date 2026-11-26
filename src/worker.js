@@ -1,15 +1,15 @@
 // @ts-nocheck  (JavaScript thuần: tắt phần kiểm tra kiểu TypeScript của trình sửa code Cloudflare)
 /**
  * Support Bot — AI chatbot hỗ trợ khách trên Crisp. Sản phẩm, help center và mọi cách ứng xử điền trên /admin, không nằm trong code.
- * Chạy trên Cloudflare Workers, dùng OpenAI. Kiến thức: help center + trang website + snippet do team viết.
+ * Chạy trên Cloudflare Workers, dùng Claude hoặc OpenAI (chọn trên /admin). Kiến thức: help center + trang website + snippet do team viết.
  *
  * Trang quản trị: /admin (đăng nhập bằng ADMIN_KEY)
  *   Huấn luyện: kiến thức, hướng dẫn, văn phong, chuyển người, hỏi ý kiến & nhắc khách
  *   Phân tích: hiệu suất, hội thoại, gợi ý cải thiện
- *   Cài đặt: sản phẩm, help center, chế độ, giờ làm việc, email, khoá OpenAI + model, sao lưu, nhật ký thay đổi
+ *   Cài đặt: sản phẩm, help center, chế độ, giờ làm việc, email, nhà cung cấp AI + khoá + model, sao lưu, nhật ký thay đổi
  *
  * Cloudflare → Worker → Settings → Variables and Secrets (nên để kiểu Secret):
- *   CRISP_IDENTIFIER, CRISP_KEY, CRISP_HOOK_SECRET, ADMIN_KEY (OPENAI_API_KEY: tuỳ chọn, nhập khoá trên /admin cũng được)
+ *   CRISP_IDENTIFIER, CRISP_KEY, CRISP_HOOK_SECRET, ADMIN_KEY (OPENAI_API_KEY, ANTHROPIC_API_KEY: tuỳ chọn, nhập khoá trên /admin cũng được)
  * Bindings: KV namespace tên KB.   Triggers → Cron: * * * * *
  *
  * Code Worker chia nhiều file, không gộp: mỗi file trong src/ là 1 file trên Cloudflare.

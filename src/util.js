@@ -42,6 +42,10 @@ export async function hash(s) {
 
 export class UserError extends Error {}
 
+// Lỗi của AI (openai.js, claude.js). retry = true: lỗi tạm thời (quá chậm, hết hạn mức, máy chủ AI bận), đáng thử lại.
+export const aiError = (message, retry) => Object.assign(new Error(message), { retry });
+export const isTimeout = (e) => e?.name === "TimeoutError" || e?.name === "AbortError";
+
 export const bad = (message) => {
   throw new UserError(message);
 };

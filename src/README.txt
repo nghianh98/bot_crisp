@@ -17,7 +17,9 @@ runner.js           Giao việc trả lời cho conversation.js (thiếu binding
 store.js            Đọc/ghi dữ liệu nhiều hội thoại cùng sửa (hàng đợi nhắc khách, số liệu, nhật ký) mà không đè nhau
 store-object.js     Durable Object giữ các dữ liệu đó (thiếu binding STORE thì dùng KV như cũ)
 retrieval.js        Help center lớn: chọn các bài sát câu hỏi nhất để đưa vào prompt (bảng tra kb:index tạo lúc sync)
-ai.js               Soạn prompt, gọi OpenAI, chọn tag
+ai.js               Soạn prompt, gọi AI (callAI: OpenAI hoặc Claude, theo Settings → AI), chọn tag
+openai.js           Gọi OpenAI (Responses API)
+claude.js           Gọi Claude (Anthropic Messages API)
 handoff.js          Ghi chú bàn giao: private note cho team khi bot chuyển khách (bật/tắt ở Escalation)
 followup.js         Nhắc khách khi im lặng, kết thúc ca, tự Resolve
 knowledge.js        Sync help center và trang website (nút Sync now, tự động theo lịch)
@@ -65,5 +67,6 @@ LƯU Ý
 
 - Thêm 1 trang mới: tạo admin-ui/src/pages/Ten.jsx, rồi thêm vào PAGES và NAV trong admin-ui/src/App.jsx.
 - Giao diện không sửa được trên dashboard Cloudflare (file trên đó là bản đã build). Sửa ở local rồi deploy.
-- Khoá bí mật (Crisp, OpenAI, ADMIN_KEY) không nằm trong code. Chúng ở Settings → Variables and Secrets.
+- Khoá bí mật (Crisp, ADMIN_KEY) không nằm trong code. Chúng ở Settings → Variables and Secrets.
+  Khoá AI (Claude, OpenAI) nhập trên /admin → Settings → AI, lưu trong KV, cũng không nằm trong code hay file sao lưu.
 - Deploy nhầm: ra trang của worker trên Cloudflare, mở tab Deployments, bấm dấu ... ở bản trước đó để quay lại bản đó.

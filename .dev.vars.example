@@ -5,5 +5,7 @@
 CRISP_IDENTIFIER=
 CRISP_KEY=
 CRISP_HOOK_SECRET=
+# Khoá AI: để trống cũng được, nhập trên /admin → Settings → AI. Bot dùng bên đang chọn ở đó (Claude hoặc OpenAI).
 OPENAI_API_KEY=
+ANTHROPIC_API_KEY=
 ADMIN_KEY=

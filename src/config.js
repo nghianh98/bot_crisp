@@ -21,6 +21,11 @@ export const DEFAULTS = {
   // Hạn mức đầu ra của OpenAI tính CẢ phần AI "nghĩ", không chỉ câu trả lời. Để rộng: chỉ trả tiền cho phần dùng thật.
   // Để chật thì AI nghĩ hết hạn mức trước khi viết được chữ nào, và khách nhận câu dự phòng.
   OPENAI_MAX_OUTPUT_TOKENS: "8000",
+  // Nhà cung cấp AI viết câu trả lời: "openai" hoặc "anthropic" (Claude). Chọn trên /admin → Settings → AI.
+  // Mỗi bên có khoá và model riêng; đổi bên không xoá gì của bên kia.
+  AI_PROVIDER: "openai",
+  ANTHROPIC_MODEL: "claude-opus-5-5",
+  ANTHROPIC_MAX_TOKENS: "16000", // hạn mức đầu ra của Claude, cũng tính cả phần AI "nghĩ"
   // Thời gian cho AI khi trả lời khách (mili giây). Cloudflare chỉ cho bot chạy thêm 30 giây sau khi nhận tin của Crisp,
   // nên: lần gọi đầu tối đa AI_FIRST_MS; nếu hỏng thì thử lại 1 lần, nghĩ ít hơn, sao cho tổng không quá AI_TOTAL_MS.
   AI_FIRST_MS: "16000",
@@ -71,6 +76,7 @@ export const DEFAULTS = {
   VERIFY_HOOKS: "true",
   CRISP_API_BASE: "https://api.crisp.chat",
   OPENAI_BASE_URL: "https://api.openai.com",
+  ANTHROPIC_BASE_URL: "https://api.anthropic.com",
 };
 
 // Tag mặc định cho bot mới (issue-<key> trong Crisp). Team sửa danh sách cho từng sản phẩm trên /admin → Tag
@@ -179,7 +185,7 @@ export const FOLLOWUP_DEFAULT = {
   close: true,
   closeHours: 24,
   autoResolve: false,
-  // Câu gửi khách khi AI không trả lời được (OpenAI lỗi hoặc quá chậm, kể cả sau khi thử lại)
+  // Câu gửi khách khi AI không trả lời được (AI lỗi hoặc quá chậm, kể cả sau khi thử lại)
   fallbackText: "Sorry, I couldn't answer that right now. Our team will get back to you as soon as possible.",
 };
 
@@ -209,7 +215,9 @@ export const SETTINGS_FIELDS = {
   daysOff: { env: "DAYS_OFF", label: "Days off", max: 11 * MAX_DAYS_OFF + 40, check: (v) => parseDaysOff(v) !== null, error: `Days off: dates like 2026-12-24, up to ${MAX_DAYS_OFF} of them` },
   utcOffset: { env: "UTC_OFFSET_HOURS", label: "Time zone", values: UTC_OFFSETS },
   supportEmail: { env: "SUPPORT_EMAIL", label: "Support email", max: 120, check: (v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), error: "That email address isn't valid" },
-  model: { env: "OPENAI_MODEL", label: "AI model", max: 60, required: true },
+  aiProvider: { env: "AI_PROVIDER", label: "AI provider", values: ["openai", "anthropic"] },
+  model: { env: "OPENAI_MODEL", label: "OpenAI model", max: 60, required: true },
+  claudeModel: { env: "ANTHROPIC_MODEL", label: "Claude model", max: 60, required: true },
   effort: { env: "OPENAI_REASONING_EFFORT", label: "Reasoning effort", values: ["off", "low", "medium", "high"] },
   customerImages: { env: "CUSTOMER_IMAGES", label: "Images from customers", values: ["on", "off"] },
 };
@@ -234,26 +242,47 @@ export function applySettings(env, saved = {}, tagsRaw = env.__tagsRaw) {
 
 export async function withConfig(env) {
   if (env.__ready) return env;
-  const [saved, tagsRaw, aiKey] = await Promise.all([getJSON(env, "cfg:settings"), getJSON(env, "cfg:tags"), getJSON(env, AI_KEY)]);
+  const ids = Object.keys(AI_PROVIDERS);
+  const [saved, tagsRaw, ...keys] = await Promise.all([getJSON(env, "cfg:settings"), getJSON(env, "cfg:tags"), ...ids.map((p) => getJSON(env, AI_PROVIDERS[p].store))]);
   const s = upgradeSettings(saved, env) || {}; // bot chạy từ trước bản 2: giữ nội dung cũ (compat.js); bot mới: mặc định trung tính
   if (s.mode == null && env.KB) {
     const legacy = await env.KB.get("settings:mode"); // nút bật/tắt của trang /report cũ
     if (legacy) s.mode = legacy;
   }
-  return applySettings(withAiKey(env, aiKey), s, tagsRaw);
+  return applySettings(ids.reduce((e, p, i) => withAiKey(e, p, keys[i]), env), s, tagsRaw);
 }
 
-// Khoá OpenAI nhập trên /admin → Settings → AI. Lưu ở KV riêng, KHÔNG nằm trong file sao lưu, không bao giờ gửi lại trình duyệt.
-export const AI_KEY = "secret:openai";
+/* Nhà cung cấp AI. Mỗi bên có khoá riêng nhập trên /admin → Settings → AI (lưu ở KV riêng, KHÔNG nằm trong file sao lưu,
+   không bao giờ gửi lại trình duyệt) và model riêng. Bot dùng bên đang chọn (AI_PROVIDER); đổi bên không xoá khoá của bên kia. */
+export const AI_PROVIDERS = {
+  openai: { name: "OpenAI", keyEnv: "OPENAI_API_KEY", store: "secret:openai", modelEnv: "OPENAI_MODEL" },
+  anthropic: { name: "Claude", keyEnv: "ANTHROPIC_API_KEY", store: "secret:anthropic", modelEnv: "ANTHROPIC_MODEL" },
+};
+export const aiProvider = (env) => (cfg(env, "AI_PROVIDER") === "anthropic" ? "anthropic" : "openai");
+export const aiKey = (env, provider = aiProvider(env)) => env[AI_PROVIDERS[provider].keyEnv] || "";
+export const aiModel = (env, provider = aiProvider(env)) => cfg(env, AI_PROVIDERS[provider].modelEnv);
 
 export const keyHint = (k) => (k ? `${k.slice(0, 3)}…${k.slice(-4)}` : "");
 
-// Khoá lưu trên /admin thắng biến OPENAI_API_KEY đặt ở Cloudflare. env.__aiKey = thông tin để hiện trên admin (không có khoá).
-export function withAiKey(env, saved) {
-  const cf = env.__cfOpenAI !== undefined ? env.__cfOpenAI : env.OPENAI_API_KEY || "";
-  const key = saved?.key || cf;
-  const from = saved?.key ? "admin" : cf ? "cloudflare" : null;
-  return { ...env, __cfOpenAI: cf, OPENAI_API_KEY: key, __aiKey: { from, hint: keyHint(key), by: saved?.key ? saved.by || null : null, at: saved?.key ? saved.at || null : null, cloudflare: !!cf } };
+// Khoá lưu trên /admin thắng biến đặt ở Cloudflare (OPENAI_API_KEY, ANTHROPIC_API_KEY).
+// env.__ai[provider] = thông tin để hiện trên admin (không có khoá): { from, hint, by, at, cloudflare, workspace? }.
+// Claude: khoá không gắn với một workspace phải kèm workspace ID, lưu cùng khoá (khoá đặt ở Cloudflare: biến ANTHROPIC_WORKSPACE_ID).
+export function withAiKey(env, provider, saved) {
+  const P = AI_PROVIDERS[provider];
+  const cfKeys = env.__cfKeys || {};
+  const cf = cfKeys[provider] !== undefined ? cfKeys[provider] : env[P.keyEnv] || "";
+  const own = !!saved?.key;
+  const key = own ? saved.key : cf;
+  const info = { from: own ? "admin" : cf ? "cloudflare" : null, hint: keyHint(key), by: own ? saved.by || null : null, at: own ? saved.at || null : null, cloudflare: !!cf };
+  const out = { ...env, __cfKeys: { ...cfKeys, [provider]: cf }, [P.keyEnv]: key };
+  if (provider === "anthropic") {
+    const cfWs = env.__cfWorkspace !== undefined ? env.__cfWorkspace : env.ANTHROPIC_WORKSPACE_ID || "";
+    out.__cfWorkspace = cfWs;
+    out.ANTHROPIC_WORKSPACE_ID = own ? saved.workspace || "" : cfWs;
+    info.workspace = out.ANTHROPIC_WORKSPACE_ID;
+  }
+  out.__ai = { ...(env.__ai || {}), [provider]: info };
+  return out;
 }
 
 // Mức "nghĩ" của AI: off (không nghĩ, nhanh nhất) | low | medium | high.

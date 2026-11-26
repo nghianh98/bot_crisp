@@ -2,7 +2,7 @@
 /* Mỗi hội thoại Crisp có 1 Durable Object lo việc trả lời khách.
 
    Vì sao: sau khi nhận webhook, Worker chỉ được chạy thêm 30 giây. Trả lời trong 30 giây đó thì AI phải nghĩ ít,
-   và hễ OpenAI chậm là khách nhận câu dự phòng. Alarm của Durable Object được chạy tới 15 phút, nên ở đây
+   và hễ AI chậm là khách nhận câu dự phòng. Alarm của Durable Object được chạy tới 15 phút, nên ở đây
    AI được nghĩ kỹ hơn, đọc nhiều ảnh hơn, và có thêm bước làm rõ câu hỏi + chọn bài help center.
 
    Cách chạy: webhook gọi schedule(job, thời gian gộp tin). Khách nhắn thêm trong lúc chờ → job mới đè job cũ và hẹn lại,

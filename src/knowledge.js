@@ -1,6 +1,6 @@
 // @ts-nocheck  (JavaScript thuần: tắt phần kiểm tra kiểu TypeScript của trình sửa code Cloudflare)
 // Kiến thức của bot: sync help center và trang website vào KV (bấm Sync now trên /admin hoặc tự động theo lịch).
-import { callOpenAI, productLine } from "./ai.js";
+import { aiReady, callAI, productLine } from "./ai.js";
 import { cfg, withConfig } from "./config.js";
 import { INDEX_KEY, buildIndex, splitArticles } from "./retrieval.js";
 import { clip, getJSON, hash, list, putJSON, sleep } from "./util.js";
@@ -233,10 +233,10 @@ export async function imageText(env, img, title, budget) {
   const key = `img:${await hash(budget?.rev ? `${img.src}#${budget.rev}` : img.src)}`; // rev tăng khi team bấm "Read images again"
   const cached = await getJSON(env, key);
   if (cached?.v === IMG_V) return cached.text;
-  if (!env.OPENAI_API_KEY || !budget || budget.left <= 0) return null; // chưa đọc: lần sync sau đọc tiếp
+  if (!aiReady(env) || !budget || budget.left <= 0) return null; // chưa đọc: lần sync sau đọc tiếp
   budget.left--;
   try {
-    const r = await callOpenAI(env, {
+    const r = await callAI(env, {
       instructions: `You read images from the help center of ${productLine(env)}, so that a support bot can answer customers' questions from them.
 Write down the information in the image that a customer could ask about: names in lists (apps, plans, languages, countries…), table rows, settings and their values, menu paths, page titles, button and field labels.
 - Plain text, one item per line. For cards or list entries write "Name: short description".

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { capHistory, pauseHours, resolvedSinceLastReply, respond, shouldAnswer, teamNotes, toHistory } from "../src/bot.js";
-import { apiAnalytics, apiAnalyticsReset, apiLogUpdate, apiSettings, apiSnippets, apiState } from "../src/admin/api.js";
+import { apiAi, apiAnalytics, apiAnalyticsReset, apiLogUpdate, apiSettings, apiSnippets, apiState } from "../src/admin/api.js";
 import { localNow, parseBusinessHours, parseDaysOff, teamAvailabilityNote, teamStatus, tzLabel } from "../src/time.js";
 import { statusPage } from "../src/admin/pages.js";
 import { withConfig } from "../src/config.js";
@@ -12,7 +12,9 @@ import { alreadyNudged, claimDue, processFollowups, scheduleFollowup, unschedule
 import { appendLog, openGaps, recordStats } from "../src/stats.js";
 import { loadDoc, updateDoc } from "../src/store.js";
 import { buildIndex, loadKnowledge, rank, select, splitArticles } from "../src/retrieval.js";
-import { notesBlock } from "../src/ai.js";
+import { callAI, generateReply, notesBlock } from "../src/ai.js";
+import { callClaude, claudeRequest, listClaudeModels } from "../src/claude.js";
+import { UserError } from "../src/util.js";
 
 const env = { BOT_NAME: "Bot" };
 const msg = (from, content, t, extra = {}) => ({ from, type: "text", content, timestamp: t, fingerprint: t, ...extra });
@@ -585,4 +587,173 @@ test("suggestions: one item per issue: a follow-up on the same issue adds none, 
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+/* ------------------------------ AI providers: OpenAI and Claude ------------------------------ */
+
+const CLAUDE_KEY = `sk-ant-test-${"k".repeat(32)}`; // made up for the tests
+const OPENAI_KEY = `sk-test-${"k".repeat(32)}`;
+const claudeSays = (obj, extra = {}) => new Response(JSON.stringify({ stop_reason: "end_turn", content: [{ type: "thinking", thinking: "" }, { type: "text", text: JSON.stringify(obj) }], ...extra }));
+const openaiSays = (obj) => new Response(JSON.stringify({ status: "completed", output_text: JSON.stringify(obj) }));
+const REPLY = { reply: "Hi there.", action: "answer", category: "other", knowledge_gap: false, urgent: false, priority: "P4", sources: [] };
+/** Run fn with fetch replaced by handler(url, options); → every call the code made */
+async function withFetch(handler, fn) {
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opt = {}) => {
+    const call = { url: String(url), method: opt.method || "GET", headers: opt.headers || {}, body: opt.body ? JSON.parse(opt.body) : null };
+    calls.push(call);
+    return handler(call);
+  };
+  try {
+    await fn(calls);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  return calls;
+}
+
+test("claude: the request follows the Messages API (bearer key, schema output, adaptive thinking, cached prefix, images)", () => {
+  const e = { ANTHROPIC_MODEL: "claude-opus-5-5", OPENAI_REASONING_EFFORT: "medium" };
+  const schema = { type: "object", additionalProperties: false, required: ["ok"], properties: { ok: { type: "boolean" } } };
+  const input = [
+    { role: "user", content: [{ type: "input_text", text: "see this" }, { type: "input_image", image_url: "https://img.example/a.png", detail: "high" }, { type: "input_image", image_url: "data:image/jpeg;base64,QUJD", detail: "high" }] },
+    { role: "assistant", content: "ok" },
+    { role: "user", content: "and now?" },
+  ];
+  const { body, beta } = claudeRequest(e, { instructions: "FIXED RULES\n\nabout this customer", cacheChars: 11, input, schema });
+  assert.equal(body.model, "claude-opus-5-5");
+  assert.deepEqual(body.system, [{ type: "text", text: "FIXED RULES", cache_control: { type: "ephemeral" } }, { type: "text", text: "\n\nabout this customer" }]);
+  assert.deepEqual(body.messages[0].content, [
+    { type: "image", source: { type: "url", url: "https://img.example/a.png" } },
+    { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "QUJD" } },
+    { type: "text", text: "see this" },
+  ]);
+  assert.deepEqual(body.messages.slice(1), [{ role: "assistant", content: "ok" }, { role: "user", content: "and now?" }]);
+  assert.deepEqual(body.thinking, { type: "adaptive" });
+  assert.deepEqual(body.output_config, { effort: "medium", format: { type: "json_schema", schema } });
+  assert.ok(body.max_tokens >= 4096);
+  assert.deepEqual([body.fallbacks, beta], ["default", "server-side-fallback-2026-07-01"]); // a safety-filter decline is retried on a fallback model
+  // No sampling parameters: API version 2026-10-21 rejects them
+  assert.deepEqual(["temperature", "top_p", "top_k"].filter((k) => k in body), []);
+  // "Off" has no equivalent on Claude: it runs at low effort. No cached part → plain system text. Haiku has no server-side fallback.
+  const quick = claudeRequest({ ANTHROPIC_MODEL: "claude-haiku-5-5" }, { instructions: "x", input: [{ role: "user", content: "hi" }], schema, effort: "off" });
+  assert.deepEqual([quick.body.output_config.effort, quick.body.system, quick.body.fallbacks, quick.beta], ["low", "x", undefined, null]);
+});
+
+test("claude: answers are read from the text block; refusals, limits and rejected options are handled", async () => {
+  const e = { ANTHROPIC_API_KEY: CLAUDE_KEY, ANTHROPIC_WORKSPACE_ID: "wrkspc_abc123", ANTHROPIC_MODEL: "claude-opus-5-5" };
+  const req = { instructions: "rules", input: [{ role: "user", content: "hi" }], schema: { type: "object" } };
+  // A normal answer: the thinking block is skipped, the key goes in Authorization, the workspace in its header
+  let calls = await withFetch(() => claudeSays({ ok: true }), async () => assert.deepEqual(await callClaude(e, req), { ok: true }));
+  assert.equal(calls[0].url, "https://api.anthropic.com/v1/messages");
+  assert.deepEqual([calls[0].headers.Authorization, calls[0].headers["anthropic-version"], calls[0].headers["anthropic-workspace-id"], calls[0].headers["x-api-key"]], [`Bearer ${CLAUDE_KEY}`, "2026-10-21", "wrkspc_abc123", undefined]);
+  // The organization doesn't have the fallback beta, and the model doesn't take a thinking setting: each is dropped and the request sent again
+  const errors = ["Unexpected value(s) `server-side-fallback-2026-07-01` for the `anthropic-beta` header.", "thinking: adaptive thinking is not supported on this model"];
+  calls = await withFetch(
+    () => (errors.length ? new Response(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: errors.shift() } }), { status: 400 }) : claudeSays({ ok: true })),
+    async () => assert.deepEqual(await callClaude(e, req), { ok: true })
+  );
+  assert.deepEqual(calls.map((c) => [!!c.body.fallbacks, !!c.headers["anthropic-beta"], !!c.body.thinking, c.body.output_config.effort]), [[true, true, true, "low"], [false, false, true, "low"], [false, false, false, undefined]]);
+  assert.equal(calls[2].body.output_config.format.type, "json_schema"); // the schema is never dropped
+  const fails = async (response, check) => withFetch(() => response(), () => assert.rejects(callClaude(e, req), check));
+  // The safety filter declined: not retried (the bot hands the customer to the team)
+  await fails(() => new Response(JSON.stringify({ stop_reason: "refusal", stop_details: { type: "refusal", category: "cyber" }, content: [] })), (err) => err.retry === false && /declined.*cyber/.test(err.message));
+  // Out of output tokens, or the service is busy: worth another try
+  await fails(() => claudeSays({ ok: true }, { stop_reason: "max_tokens" }), (err) => err.retry === true);
+  await fails(() => new Response(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }), { status: 529 }), (err) => err.retry === true && /Claude 529: Overloaded/.test(err.message));
+  // A key that works in several workspaces, with no workspace ID: the error says where to add it
+  const noWs = "This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header with the ID of the workspace to use.";
+  await fails(() => new Response(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: noWs } }), { status: 400 }), (err) => err.retry === false && /Settings → AI → Claude → Workspace ID/.test(err.message));
+  await assert.rejects(callClaude({ ANTHROPIC_MODEL: "claude-opus-5-5" }, req), /key is missing/);
+});
+
+test("claude: the model list keeps the models that can answer in the bot's format, newest first", async () => {
+  const model = (id, day, ok) => ({ type: "model", id, display_name: id.toUpperCase(), created_at: `2026-0${day}-01T00:00:00Z`, capabilities: ok == null ? undefined : { structured_outputs: { supported: ok } } });
+  const pages = [{ data: [model("claude-a", 1, true), model("claude-old", 2, false)], has_more: true, last_id: "claude-old" }, { data: [model("claude-b", 3, true), model("claude-c", 4)], has_more: false }];
+  const calls = await withFetch(
+    () => new Response(JSON.stringify(pages.shift())),
+    async () => assert.deepEqual((await listClaudeModels({}, CLAUDE_KEY, "wrkspc_abc123")).map((m) => [m.id, m.name]), [["claude-c", "CLAUDE-C"], ["claude-b", "CLAUDE-B"], ["claude-a", "CLAUDE-A"]])
+  );
+  assert.deepEqual(calls.map((c) => c.url.replace("https://api.anthropic.com/v1/models", "")), ["?limit=1000", "?limit=1000&after_id=claude-old"]);
+  assert.equal(calls[0].headers["anthropic-workspace-id"], "wrkspc_abc123");
+  const noWs = { type: "error", error: { type: "invalid_request_error", message: "This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header." } };
+  await withFetch(() => new Response(JSON.stringify(noWs), { status: 400 }), () => assert.rejects(listClaudeModels({}, CLAUDE_KEY), (err) => err instanceof UserError && err.code === "workspace"));
+  await withFetch(() => new Response("{}", { status: 401 }), () => assert.rejects(listClaudeModels({}, CLAUDE_KEY), (err) => err instanceof UserError && err.status === 401));
+});
+
+test("ai provider: the bot answers with the provider saved in Settings; each provider keeps its own key and model", async () => {
+  const kv = (settings) => fakeKV({ "cfg:settings": JSON.stringify({ v: 3, ...settings }), "secret:openai": JSON.stringify({ key: OPENAI_KEY }), "secret:anthropic": JSON.stringify({ key: CLAUDE_KEY, workspace: "wrkspc_abc123" }) });
+  const history = [{ role: "user", content: "hello" }];
+  const about = { customer: { plan: "Pro" } }; // something that differs per customer, so the prompt has a part that can't be cached
+  const answer = (c) => (c.url.includes("anthropic.com") ? claudeSays(REPLY) : openaiSays(REPLY));
+  // Nothing chosen yet (every bot before this change): OpenAI, exactly as before
+  let e = await withConfig({ KB: kv({ model: "gpt-6-luna" }) });
+  let calls = await withFetch(answer, async () => assert.equal((await generateReply(e, history, about)).reply, "Hi there."));
+  assert.deepEqual([calls.length, calls[0].url, calls[0].headers.Authorization, calls[0].body.model], [1, "https://api.openai.com/v1/responses", `Bearer ${OPENAI_KEY}`, "gpt-6-luna"]);
+  assert.equal(typeof calls[0].body.instructions, "string");
+  // Claude chosen: same prompt text, sent to Claude with its own key, model and workspace. The OpenAI key and model are still there.
+  const openaiPrompt = calls[0].body.instructions;
+  e = await withConfig({ KB: kv({ model: "gpt-6-luna", aiProvider: "anthropic", claudeModel: "claude-sonnet-5-5" }) });
+  calls = await withFetch(answer, async () => assert.equal((await generateReply(e, history, about)).reply, "Hi there."));
+  assert.deepEqual([calls.length, calls[0].url, calls[0].headers.Authorization, calls[0].body.model, calls[0].headers["anthropic-workspace-id"]], [1, "https://api.anthropic.com/v1/messages", `Bearer ${CLAUDE_KEY}`, "claude-sonnet-5-5", "wrkspc_abc123"]);
+  assert.equal(calls[0].body.system.map((b) => b.text).join(""), openaiPrompt);
+  assert.deepEqual(calls[0].body.system.map((b) => !!b.cache_control), [true, false]); // rules, snippets and help center are cached; what changes per customer comes after
+  assert.deepEqual([e.OPENAI_API_KEY, e.OPENAI_MODEL, e.__ai.openai.from, e.__ai.anthropic.workspace], [OPENAI_KEY, "gpt-6-luna", "admin", "wrkspc_abc123"]);
+  // Every other AI call (tags, image reading, grouping) follows the same switch
+  calls = await withFetch(answer, () => callAI(e, { instructions: "x", input: history, schemaName: "t", schema: { type: "object" } }));
+  assert.equal(calls[0].url, "https://api.anthropic.com/v1/messages");
+});
+
+test("settings → AI: a key is saved for its own provider and never touches the other one", async () => {
+  const KB = fakeKV({ "secret:openai": JSON.stringify({ key: OPENAI_KEY, by: "Linh", at: 5 }) });
+  const e = await withConfig({ KB });
+  const models = { data: [{ id: "claude-opus-5-5", display_name: "Claude Opus 5.5", created_at: "2026-09-01T00:00:00Z", capabilities: { structured_outputs: { supported: true } } }], has_more: false };
+  // The wrong kind of key is refused before anything is sent
+  await withFetch(() => assert.fail("no request expected"), async () => {
+    await assert.rejects(apiAi(e, { op: "saveKey", provider: "anthropic", key: OPENAI_KEY }, "An"), /Claude API key/);
+    await assert.rejects(apiAi(e, { op: "saveKey", provider: "openai", key: CLAUDE_KEY }, "An"), /That is a Claude key/);
+    await assert.rejects(apiAi(e, { op: "saveKey", provider: "anthropic", key: CLAUDE_KEY, workspace: "not a workspace!" }, "An"), /workspace ID/);
+  });
+  // A key that needs a workspace ID: not saved, and the page is told which box to open
+  const noWs = { type: "error", error: { type: "invalid_request_error", message: "This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header." } };
+  await withFetch(() => new Response(JSON.stringify(noWs), { status: 400 }), () => assert.rejects(apiAi(e, { op: "saveKey", provider: "anthropic", key: CLAUDE_KEY }, "An"), (err) => err.code === "workspace"));
+  assert.equal(KB.m.has("secret:anthropic"), false);
+  // With the workspace ID it is checked with Anthropic, then saved next to (not over) the OpenAI key
+  let r;
+  const calls = await withFetch(() => new Response(JSON.stringify(models)), async () => (r = await apiAi(e, { op: "saveKey", provider: "anthropic", key: CLAUDE_KEY, workspace: "wrkspc_abc123" }, "An")));
+  assert.deepEqual([calls[0].url, calls[0].headers.Authorization, calls[0].headers["anthropic-workspace-id"]], ["https://api.anthropic.com/v1/models?limit=1000", `Bearer ${CLAUDE_KEY}`, "wrkspc_abc123"]);
+  assert.deepEqual(r.models.map((m) => m.id), ["claude-opus-5-5"]);
+  assert.deepEqual([r.ai.anthropic.from, r.ai.anthropic.by, r.ai.anthropic.workspace, r.ai.openai.from, r.ai.openai.by], ["admin", "An", "wrkspc_abc123", "admin", "Linh"]);
+  assert.equal(JSON.stringify(r).includes(CLAUDE_KEY), false); // the key itself never goes back to the browser
+  assert.deepEqual([JSON.parse(KB.m.get("secret:anthropic")).key, JSON.parse(KB.m.get("secret:openai")).key], [CLAUDE_KEY, OPENAI_KEY]);
+  // The workspace ID can be changed later without pasting the key again
+  await withFetch(() => new Response(JSON.stringify(models)), async () => (r = await apiAi(await withConfig({ KB }), { op: "saveWorkspace", provider: "anthropic", workspace: "" }, "An")));
+  assert.deepEqual([r.ai.anthropic.workspace, "workspace" in JSON.parse(KB.m.get("secret:anthropic")), JSON.parse(KB.m.get("secret:anthropic")).key], ["", false, CLAUDE_KEY]);
+  // Removing one provider's key leaves the other's
+  r = await apiAi(await withConfig({ KB }), { op: "removeKey", provider: "anthropic" }, "An");
+  assert.deepEqual([r.ai.anthropic.from, r.ai.openai.from, KB.m.has("secret:anthropic"), KB.m.has("secret:openai")], [null, "admin", false, true]);
+});
+
+test("settings → AI: switching provider or model sends one test request first, and saves nothing if it fails", async () => {
+  const KB = fakeKV({ "cfg:settings": JSON.stringify({ v: 3, botName: "Bot" }), "secret:openai": JSON.stringify({ key: OPENAI_KEY }) });
+  const saved = () => JSON.parse(KB.m.get("cfg:settings"));
+  // No Claude key yet: refused without calling anyone
+  await withFetch(() => assert.fail("no request expected"), async () => assert.rejects(apiSettings(await withConfig({ KB }), { settings: { aiProvider: "anthropic" } }, "An"), /Add a Claude API key first/));
+  KB.m.set("secret:anthropic", JSON.stringify({ key: CLAUDE_KEY }));
+  // Claude rejects the test request: the error is shown, the bot stays on OpenAI
+  const denied = { type: "error", error: { type: "permission_error", message: "Your organization does not have access to this model." } };
+  await withFetch(() => new Response(JSON.stringify(denied), { status: 403 }), async () => assert.rejects(apiSettings(await withConfig({ KB }), { settings: { aiProvider: "anthropic" } }, "An"), /Claude didn't answer a test request with the model claude-opus-5-5: Claude 403: Your organization does not have access to this model\. Nothing was saved\.$/));
+  assert.equal(saved().aiProvider, undefined);
+  // Claude answers: saved, and the bot now uses Claude
+  let r;
+  let calls = await withFetch(() => claudeSays({ ok: true }), async () => (r = await apiSettings(await withConfig({ KB }), { settings: { aiProvider: "anthropic", claudeModel: "claude-sonnet-5-5" } }, "An")));
+  assert.deepEqual([calls.length, calls[0].url, calls[0].body.model], [1, "https://api.anthropic.com/v1/messages", "claude-sonnet-5-5"]);
+  assert.deepEqual([saved().aiProvider, saved().claudeModel, r.settings.aiProvider, r.settings.claudeModel, r.settings.model], ["anthropic", "claude-sonnet-5-5", "anthropic", "claude-sonnet-5-5", "gpt-6-luna"]);
+  // Other settings, or the model of the provider that isn't in use: no test request
+  calls = await withFetch(() => assert.fail("no request expected"), async () => apiSettings(await withConfig({ KB }), { settings: { botName: "Helper", model: "gpt-6-nova" } }, "An"));
+  assert.deepEqual([calls.length, saved().botName, saved().model, saved().aiProvider], [0, "Helper", "gpt-6-nova", "anthropic"]);
+  // Back to OpenAI: tested with OpenAI, and the Claude key and model stay saved for next time
+  calls = await withFetch(() => openaiSays({ ok: true }), async () => apiSettings(await withConfig({ KB }), { settings: { aiProvider: "openai" } }, "An"));
+  assert.deepEqual([calls.length, calls[0].url, calls[0].body.model, saved().aiProvider, saved().claudeModel, KB.m.has("secret:anthropic")], [1, "https://api.openai.com/v1/responses", "gpt-6-nova", "openai", "claude-sonnet-5-5", true]);
 });

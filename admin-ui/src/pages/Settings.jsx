@@ -1,4 +1,4 @@
-// Settings: bot name, language, mode, product and help center, working hours, email, AI key and model, connections, backup. Plus the Change log page.
+// Settings: bot name, language, mode, product and help center, working hours, email, AI provider with its key and model, connections, backup. Plus the Change log page.
 import { useEffect, useRef, useState } from "react";
 import { Btn, Header, Modal, act, closeModal, confirmBox, openModal } from "../components/ui.jsx";
 import { api } from "../lib/api.js";
@@ -15,6 +15,13 @@ const MODES = [
 ];
 const EFFORT = [["off", "Off"], ["low", "Low (recommended)"], ["medium", "Medium"], ["high", "High (smartest, slowest)"]]; // the levels the bot accepts (config.js)
 const IMAGES = [["on", "The AI looks at them"], ["off", "Ignore them (the bot only sees the file name)"]];
+// The AI providers the bot can use (config.js → AI_PROVIDERS). Each keeps its own key and model; field = the setting that holds its model.
+const PROVIDERS = {
+  anthropic: { name: "Claude", tag: "by Anthropic", maker: "Anthropic", field: "claudeModel", envVar: "ANTHROPIC_API_KEY", placeholder: "sk-ant-…", keysUrl: "https://platform.claude.com/settings/keys", keysText: "platform.claude.com/settings/keys", modelNote: "Only models that can reply in the structured format the bot needs are listed." },
+  openai: { name: "OpenAI", tag: "GPT models", maker: "OpenAI", field: "model", envVar: "OPENAI_API_KEY", placeholder: "sk-…", keysUrl: "https://platform.openai.com/api-keys", keysText: "platform.openai.com/api-keys", modelNote: "The bot needs one that supports the Responses API with structured output (most GPT models do)." },
+};
+const PROVIDER_IDS = Object.keys(PROVIDERS);
+const setModels = (id, v) => set((s) => ({ models: { ...s.models, [id]: v } }));
 
 /** "Mon-Fri 08:00-18:00" → { days: Set of 0..6, open, close } */
 export function parseBH(s) {
@@ -84,40 +91,52 @@ function draftOf(S) {
     helpSections: s.helpSections,
     helpPages: s.helpPages,
     helpSelector: s.helpSelector,
+    aiProvider: pick(PROVIDER_IDS, s.aiProvider),
     model: s.model,
+    claudeModel: s.claudeModel,
     effort: pick(EFFORT.map((e) => e[0]), s.effort),
     customerImages: pick(IMAGES.map((e) => e[0]), s.customerImages),
   };
 }
 
-/* ------------------------------ OpenAI key + model ------------------------------ */
+/* ------------------------------ AI providers: key + model ------------------------------ */
 
-async function loadModels() {
-  set({ models: { loading: true } });
+async function loadModels(id) {
+  setModels(id, { loading: true });
   try {
-    set({ models: { list: (await api("/api/openai", { op: "models" })).models } });
+    setModels(id, { list: (await api("/api/ai", { op: "models", provider: id })).models });
   } catch (e) {
-    set({ models: { error: `Couldn't load models: ${e.message}` } });
+    setModels(id, { error: `Couldn't load models: ${e.message}` });
   }
 }
 
-async function removeKey() {
-  const text = get().S.ai?.cloudflare ? "The bot goes back to the OPENAI_API_KEY set in Cloudflare." : "No other key is set, so the bot stops answering customers until you add a key.";
-  if (!(await confirmBox("Remove the saved key?", text, "Remove", true))) return;
-  await api("/api/openai", { op: "removeKey" });
+async function removeKey(id) {
+  const { S } = get();
+  const P = PROVIDERS[id];
+  const text = S.ai?.[id]?.cloudflare
+    ? `The bot goes back to the ${P.envVar} set in Cloudflare.`
+    : S.settings.aiProvider === id
+      ? "The bot uses this key now and no other one is set, so it stops answering customers until you add a key."
+      : `The bot doesn't use ${P.name} right now, so nothing changes for customers.`;
+  if (!(await confirmBox(`Remove the saved ${P.name} key?`, text, "Remove", true))) return;
+  await api("/api/ai", { op: "removeKey", provider: id });
   setS(await api("/api/state"));
-  set({ models: null });
+  setModels(id, undefined);
   toast("Key removed");
 }
 
-function KeyStatus({ ai }) {
+/** warn: the bot uses (or is about to use) this provider, so a missing key matters */
+function KeyStatus({ id, warn }) {
+  const { S } = useStore();
+  const ai = S.ai?.[id];
+  const P = PROVIDERS[id];
   if (ai?.from === "admin") {
     const who = [ai.by && `by ${ai.by}`, ai.at && fmtTime(ai.at)].filter(Boolean).join(", ");
     return (
       <>
         ✓ Key saved here: <code>{ai.hint}</code>
         {who ? ` (${who})` : ""}.{" "}
-        <button type="button" className="lk" onClick={act(removeKey)}>
+        <button type="button" className="lk" onClick={act(() => removeKey(id))}>
           Remove
         </button>
       </>
@@ -126,55 +145,213 @@ function KeyStatus({ ai }) {
   if (ai?.from === "cloudflare") {
     return (
       <>
-        ✓ Using <code>OPENAI_API_KEY</code> from Cloudflare (<code>{ai.hint}</code>). A key saved here replaces it.
+        ✓ Using <code>{P.envVar}</code> from Cloudflare (<code>{ai.hint}</code>). A key saved here replaces it.
       </>
     );
   }
+  if (!warn) return <>No {P.name} key saved yet.</>;
   return (
     <>
-      <b style={{ color: "var(--red)" }}>No key yet.</b> The bot can't answer customers until you add one.
+      <b style={{ color: "var(--red)" }}>No key yet.</b> The bot can't answer customers with {P.name} until you add one.
     </>
   );
 }
 
-/** The model field: a list once the key's models are loaded, a text box before that */
-function ModelBox({ value, onChange }) {
-  const { S, models: M } = useStore();
-  const cur = value.trim() || S.settings.model;
+/** A provider's model field: a list once its key's models are loaded, a text box before that */
+function ModelBox({ id, value, onChange }) {
+  const { S, models } = useStore();
+  const P = PROVIDERS[id];
+  const M = models[id];
+  const hasKey = !!S.ai?.[id]?.from;
+  const cur = value.trim() || S.settings[P.field];
   if (M?.list?.length) {
     const ids = M.list.map((m) => m.id);
     return (
       <>
-        <div className="copy" style={{ maxWidth: 420 }}>
-          <select className="in" id="md" value={cur} onChange={(e) => onChange(e.target.value)}>
+        <div className="copy" style={{ maxWidth: 460 }}>
+          <select className="in" id={`md-${id}`} value={cur} onChange={(e) => onChange(e.target.value)}>
             {ids.includes(cur) ? null : <option value={cur}>{cur} (not available for this key)</option>}
-            {ids.map((id) => (
-              <option key={id} value={id}>
-                {id}
+            {M.list.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id}
               </option>
             ))}
           </select>
-          <Btn className="btn" onClick={loadModels}>
+          <Btn className="btn" onClick={() => loadModels(id)}>
             Reload
           </Btn>
         </div>
-        <p className="meta">{ids.length} models this key can use, newest first. The bot needs one that supports the Responses API with structured output (most GPT models do).</p>
+        <p className="meta">
+          {ids.length} models this key can use, newest first. {P.modelNote}
+        </p>
       </>
     );
   }
-  const note = M?.loading ? "Loading the models your key can use…" : M?.error ? M.error : S.ai?.from ? "" : "Add a key above to choose from the models it can use.";
+  const note = M?.loading ? "Loading the models your key can use…" : M?.error ? M.error : hasKey ? "" : "Add a key above to choose from the models it can use.";
   return (
     <>
-      <div className="copy" style={{ maxWidth: 420 }}>
-        <input className="in" id="md" value={value} onChange={(e) => onChange(e.target.value)} maxLength={60} />
-        {S.ai?.from && !M?.loading ? (
-          <Btn className="btn" onClick={loadModels}>
+      <div className="copy" style={{ maxWidth: 460 }}>
+        <input className="in" id={`md-${id}`} value={value} onChange={(e) => onChange(e.target.value)} maxLength={60} spellCheck={false} />
+        {hasKey && !M?.loading ? (
+          <Btn className="btn" onClick={() => loadModels(id)}>
             Load models
           </Btn>
         ) : null}
       </div>
       {note ? <p className="meta">{note}</p> : null}
     </>
+  );
+}
+
+/**
+ * One AI provider: the radio that makes the bot use it (applied by Save settings), and its own key and model.
+ * The provider the page has picked is always open; the other one folds to one line, so its key and model stay within reach.
+ */
+function ProviderCard({ id, d, setD }) {
+  const { S, models } = useStore();
+  const P = PROVIDERS[id];
+  const ai = S.ai?.[id] || {};
+  const inUse = S.settings.aiProvider === id; // the bot uses it now (saved)
+  const picked = d.aiProvider === id; // chosen on this page
+  const [open, setOpen] = useState(false);
+  const [key, setKey] = useState("");
+  const [ws, setWs] = useState(ai.workspace || "");
+  const [wsOpen, setWsOpen] = useState(!!ai.workspace);
+  const shown = picked || open;
+  const other = PROVIDERS[S.settings.aiProvider]?.name;
+
+  // List the key's models the first time the card is opened
+  useEffect(() => {
+    if (shown && ai.from && !models[id]) loadModels(id);
+  }, [shown, ai.from, !models[id]]);
+  // The workspace ID box follows the saved key: after a key is saved or removed it shows what is stored, not what was typed before
+  useEffect(() => {
+    setWs(ai.workspace || "");
+    setWsOpen(!!ai.workspace);
+  }, [ai.from, ai.workspace]);
+
+  const saveProviderKey = async () => {
+    const k = key.trim();
+    if (!k) throw new Error("Paste the key first");
+    let r;
+    try {
+      r = await api("/api/ai", { op: "saveKey", provider: id, key: k, workspace: ws.trim() });
+    } catch (e) {
+      if (e.code === "workspace") setWsOpen(true); // the key needs a workspace ID: show that box
+      throw e;
+    }
+    setS(await api("/api/state"));
+    setModels(id, r.models ? { list: r.models } : { error: r.warning });
+    setKey("");
+    toast(r.warning || `Key saved and checked with ${P.maker}`);
+  };
+  const saveWorkspace = async () => {
+    const r = await api("/api/ai", { op: "saveWorkspace", provider: id, workspace: ws.trim() });
+    setS({ ai: r.ai });
+    setModels(id, { list: r.models });
+    toast(ws.trim() ? "Workspace ID saved and checked with Anthropic" : "Workspace ID removed");
+  };
+
+  return (
+    <div className={`prov${picked ? " on" : ""}`} id={`prov-${id}`}>
+      <div className="prov-h">
+        <label className="prov-pick">
+          <input type="radio" name="aiProvider" value={id} checked={picked} onChange={() => setD((cur) => ({ ...cur, aiProvider: id }))} />
+          <span>
+            <b>
+              {P.name} <span className="muted">{P.tag}</span>
+            </b>
+            <small>{ai.from ? `Key ${ai.hint} · model ${S.settings[P.field]}` : "No key yet"}</small>
+          </span>
+        </label>
+        <span className="prov-st">
+          {inUse ? <span className="chip c-answer">In use</span> : null}
+          {picked && !inUse ? <span className="chip c-ask">Not saved yet</span> : null}
+        </span>
+        {picked ? null : (
+          <button type="button" className="lk" aria-expanded={open} aria-controls={`prov-b-${id}`} onClick={() => setOpen(!open)}>
+            {open ? "Hide" : ai.from ? "Edit" : "Add key"}
+          </button>
+        )}
+      </div>
+      {picked && !inUse ? (
+        <p className="prov-note" role="status">
+          {ai.from
+            ? `The bot still uses ${other}. Click Save settings to switch: ${P.name} gets one test request first, and the bot only switches if it answers.`
+            : `The bot still uses ${other}. Add a ${P.name} API key below, then click Save settings.`}
+        </p>
+      ) : null}
+      {shown ? (
+        <div className="prov-b" id={`prov-b-${id}`}>
+          <div className="fr">
+            <label htmlFor={`ak-${id}`}>
+              API key
+              <small>
+                Create one at{" "}
+                <a href={P.keysUrl} target="_blank" rel="noopener">
+                  {P.keysText}
+                </a>
+                . It's checked with {P.maker} before saving and is never shown again in full.
+              </small>
+            </label>
+            <div>
+              <p className="meta" style={{ margin: "0 0 8px" }}>
+                <KeyStatus id={id} warn={inUse || picked} />
+              </p>
+              <div className="copy">
+                <input className="in" id={`ak-${id}`} type="password" autoComplete="off" spellCheck={false} maxLength={300} value={key} onChange={(e) => setKey(e.target.value)} placeholder={ai.from ? "Paste a new key to replace it" : P.placeholder} />
+                <Btn className="btn" onClick={saveProviderKey}>
+                  Save key
+                </Btn>
+              </div>
+              {id !== "anthropic" ? null : ai.from === "cloudflare" ? (
+                ai.workspace ? (
+                  <p className="meta">
+                    Workspace ID from Cloudflare (<code>ANTHROPIC_WORKSPACE_ID</code>): <code>{ai.workspace}</code>
+                  </p>
+                ) : null
+              ) : (
+                <div className="wsid">
+                  {wsOpen ? (
+                    <>
+                      <label className="fl" htmlFor="wsid">
+                        Workspace ID
+                      </label>
+                      <div className="copy">
+                        <input className="in" id="wsid" value={ws} onChange={(e) => setWs(e.target.value)} maxLength={80} spellCheck={false} placeholder="wrkspc_…" aria-describedby="wsHint" />
+                        {ai.from === "admin" ? (
+                          <Btn className="btn" onClick={saveWorkspace}>
+                            Save workspace
+                          </Btn>
+                        ) : null}
+                      </div>
+                      <p className="meta" id="wsHint">
+                        Only for a key that works in several workspaces: Claude then has to be told which one to use. The ID is in Claude Console → Workspaces. Leave it empty for a key created for one workspace.
+                        {ai.from === "admin" ? "" : " It is saved together with the key."}
+                      </p>
+                    </>
+                  ) : (
+                    <button type="button" className="lk" onClick={() => setWsOpen(true)}>
+                      My key isn't tied to one workspace
+                    </button>
+                  )}
+                </div>
+              )}
+              {id === "anthropic" ? <p className="note">For a bot the whole team relies on, a service account key is safer than a personal key: a personal key stops working when its owner leaves the Claude organization. A key with an expiry date stops the bot on that date.</p> : null}
+            </div>
+          </div>
+          <div className="fr">
+            <label htmlFor={`md-${id}`}>
+              Model<small>Only models your key can use are listed. Click Save settings to switch.</small>
+              {S.sources[P.field] === "cloudflare" ? <small>Currently read from a Cloudflare variable; saving here uses the new value instead.</small> : null}
+            </label>
+            <div>
+              <ModelBox id={id} value={d[P.field]} onChange={(v) => setD((cur) => ({ ...cur, [P.field]: v }))} />
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -240,22 +417,17 @@ async function restoreFrom(file) {
 /* ---------------------------------- Page ---------------------------------- */
 
 export default function Settings() {
-  const { S, models } = useStore();
+  const { S } = useStore();
   const s = S.settings;
   const [d, setD] = useState(() => draftOf(S));
-  const [key, setKey] = useState("");
   const [off, setOff] = useState({ from: "", to: "" }); // the dates being added under Days off
+  const [busyLabel, setBusyLabel] = useState("Saving…"); // what the Save settings button says while it works
   const hook = useRef(null);
   const file = useRef(null);
   const up = (k) => (e) => setD((cur) => ({ ...cur, [k]: e.target.value }));
 
   // Bot mode switched in the box above the menu: show it here too
   useEffect(() => setD((cur) => ({ ...cur, mode: s.mode })), [s.mode]);
-  // A key is set but its models aren't listed yet
-  useEffect(() => {
-    if (S.ai?.from && !models) loadModels();
-  }, [S.ai?.from, !models]);
-
   const bh = buildBH(new Set(d.days), d.open, d.close);
   const src = (k) => (S.sources[k] === "cloudflare" ? <small>Currently read from a Cloudflare variable; saving here uses the new value instead.</small> : null);
   const timeSel = (id, k) => (
@@ -287,17 +459,12 @@ export default function Settings() {
   const savedDraft = draftOf(S);
   const hoursSaved = ["days", "open", "close", "daysOff", "utcOffset"].every((k) => JSON.stringify(d[k]) === JSON.stringify(savedDraft[k]));
 
-  const saveKey = async () => {
-    const k = key.trim();
-    if (!k) throw new Error("Paste the key first");
-    const r = await api("/api/openai", { op: "saveKey", key: k });
-    setS(await api("/api/state"));
-    set({ models: r.models ? { list: r.models } : { error: r.warning } });
-    setKey("");
-    toast(r.warning || "Key saved and checked with OpenAI");
-  };
+  // The provider and the model the bot will use after Save settings. When either changes, the server sends that AI one test request before saving.
+  const nextModel = d[PROVIDERS[d.aiProvider].field].trim() || s[PROVIDERS[d.aiProvider].field];
+  const aiChanged = d.aiProvider !== s.aiProvider || nextModel !== s[PROVIDERS[s.aiProvider].field];
   const save = async () => {
     if (bh && d.open >= d.close) throw new Error("The end time must be after the start time");
+    setBusyLabel(aiChanged ? "Testing the AI…" : "Saving…");
     const settings = {
       botName: d.botName,
       language: d.language,
@@ -312,14 +479,18 @@ export default function Settings() {
       helpSections: d.helpSections.trim(),
       helpPages: d.helpPages.split("\n").map((l) => l.trim()).filter(Boolean).join("\n"),
       helpSelector: d.helpSelector.trim(),
-      model: d.model.trim() || (models?.list?.length ? s.model : ""),
+      aiProvider: d.aiProvider,
+      model: d.model.trim() || s.model, // an emptied model box keeps the saved model
+      claudeModel: d.claudeModel.trim() || s.claudeModel,
       effort: d.effort,
       customerImages: d.customerImages,
     };
+    const switched = d.aiProvider !== s.aiProvider;
     const r = await api("/api/settings", { settings });
     setS(r);
     setD(draftOf({ ...S, ...r }));
-    toast(r.helpSync ? "Settings saved. The help center is syncing again: see progress on the Knowledge page." : "Settings saved");
+    if (switched) setS(await api("/api/state")); // the "AI key" line under Secret keys follows the provider
+    toast(r.helpSync ? "Settings saved. The help center is syncing again: see progress on the Knowledge page." : switched ? `Settings saved. The bot now answers with ${PROVIDERS[d.aiProvider].name}: try it in Test the bot.` : "Settings saved");
   };
   const copyHook = async () => {
     try {
@@ -523,42 +694,16 @@ export default function Settings() {
       </section>
       <section className="sec">
         <h2>AI</h2>
-        <div className="form">
-          <div className="fr">
-            <label htmlFor="ak">
-              OpenAI API key
-              <small>
-                Create one at{" "}
-                <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">
-                  platform.openai.com/api-keys
-                </a>
-                . It's checked with OpenAI before saving and is never shown again in full.
-              </small>
-            </label>
-            <div>
-              <p className="meta" style={{ margin: "0 0 8px" }}>
-                <KeyStatus ai={S.ai} />
-              </p>
-              <div className="copy">
-                <input className="in" id="ak" type="password" autoComplete="off" spellCheck={false} maxLength={300} value={key} onChange={(e) => setKey(e.target.value)} placeholder={S.ai?.from ? "Paste a new key to replace it" : "sk-…"} />
-                <Btn className="btn" onClick={saveKey}>
-                  Save key
-                </Btn>
-              </div>
-            </div>
-          </div>
-          <div className="fr">
-            <label htmlFor="md">
-              OpenAI model<small>Only models your key can use are listed. Click Save settings to switch.</small>
-              {src("model")}
-            </label>
-            <div id="mdBox">
-              <ModelBox value={d.model} onChange={(v) => setD({ ...d, model: v })} />
-            </div>
-          </div>
+        <p className="hint">Choose which AI writes the bot's replies. Each one keeps its own key and model, so you can switch, and switch back, without setting anything up again.</p>
+        <div className="provs" role="radiogroup" aria-label="AI that writes the replies">
+          {PROVIDER_IDS.map((id) => (
+            <ProviderCard key={id} id={id} d={d} setD={setD} />
+          ))}
+        </div>
+        <div className="form" style={{ marginTop: 10 }}>
           <div className="fr">
             <label htmlFor="ef">
-              Reasoning effort<small>How long the AI thinks before it answers. Higher is smarter on hard questions and slower. High needs "Long thinking time" to be ready (see Status below); without it the bot uses Medium.</small>
+              Reasoning effort<small>How long the AI thinks before it answers. Higher is smarter on hard questions and slower. High needs "Long thinking time" to be ready (see Status below); without it the bot uses Medium.{d.aiProvider === "anthropic" ? " Claude always thinks a little before it answers, so Off works like Low." : ""}</small>
             </label>
             <select className="in" id="ef" style={{ width: "auto" }} value={d.effort} onChange={up("effort")}>
               {EFFORT.map(([v, l]) => (
@@ -584,7 +729,7 @@ export default function Settings() {
       </section>
       <div className="savebar">
         <p className="meta">You can also switch the bot mode from the box above the menu.</p>
-        <Btn className="btn pri" onClick={save}>
+        <Btn className="btn pri" onClick={save} busyText={busyLabel}>
           Save settings
         </Btn>
       </div>
@@ -605,7 +750,7 @@ export default function Settings() {
           </div>
           <div className="fr">
             <div className="lb">
-              Secret keys<small>Crisp keys: Cloudflare → this Worker → Settings → Variables and secrets. OpenAI key: the AI section above.</small>
+              Secret keys<small>Crisp keys: Cloudflare → this Worker → Settings → Variables and secrets. AI key: the AI section above.</small>
             </div>
             <div className="rows">
               {S.health.map((h) => (

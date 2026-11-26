@@ -173,6 +173,23 @@ select.in.inl { padding-right: 28px; background-position: right 9px center; }
 .copy .in { font-size: 13px; background: var(--bg); }
 .savebar { position: sticky; bottom: 16px; z-index: 5; margin-top: 16px; display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 12px 10px 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); box-shadow: 0 6px 20px rgba(22, 33, 58, 0.08); }
 .savebar .meta { margin: 0; }
+/* Settings → AI: one card per AI provider. The radio makes the bot use it; each card keeps its own key and model. */
+.provs { display: grid; gap: 10px; }
+.prov { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); }
+.prov.on { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+.prov-h { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding: 12px 16px; border-radius: var(--r); }
+.prov.on .prov-h { background: var(--blues); border-radius: var(--r) var(--r) 0 0; }
+.prov-pick { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 220px; cursor: pointer; }
+.prov-pick input { margin-top: 4px; accent-color: var(--blue); }
+.prov-pick b { display: block; font-size: 14.5px; }
+.prov-pick b .muted { font-weight: 400; font-size: 13px; }
+.prov-pick small { display: block; font-size: 13px; color: var(--ink2); overflow-wrap: anywhere; }
+.prov-st { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.prov-note { margin: 0; padding: 9px 16px; font-size: 13px; color: var(--amber); background: var(--ambers); border-top: 1px solid var(--line2); }
+.prov-b { border-top: 1px solid var(--line2); }
+.wsid { margin-top: 12px; font-size: 13px; }
+.wsid .fl { margin: 0 0 6px; }
+.wsid .copy { max-width: 460px; }
 
 /* ---------- Chips ---------- */
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
@@ -389,7 +406,7 @@ pre.page { white-space: pre-wrap; font: 13px/1.55 var(--font); margin: 0; color:
   .figs, .flow { grid-template-columns: 1fr 1fr; }
   .fig:nth-child(3), .fstep:nth-child(3) { border-left: 0; }
   .fig:nth-child(n + 3), .fstep:nth-child(n + 3) { border-top: 1px solid var(--line2); }
-  .fr { grid-template-columns: 1fr; gap: 6px; }
+  .fr { grid-template-columns: minmax(0, 1fr); gap: 6px; } /* minmax(0, …): a wide control (a drop-down with a long option) shrinks instead of pushing the page sideways */
   .fr > label, .fr .lb { padding-top: 0; }
   .fs { grid-template-columns: 120px minmax(0, 1fr) 96px; }
 }

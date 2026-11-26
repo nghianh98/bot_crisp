@@ -1,6 +1,6 @@
 // @ts-nocheck  (JavaScript thuần: tắt phần kiểm tra kiểu TypeScript của trình sửa code Cloudflare)
 // Luồng trả lời khách: nhận sự kiện từ Crisp, quyết định trả lời / hỏi thêm / chuyển cho team, nút hỏi ý kiến.
-import { classify, generateReply } from "./ai.js";
+import { aiReady, classify, generateReply } from "./ai.js";
 import { FEEDBACK_ID, cfg, currentMode } from "./config.js";
 import { compose, crisp, getCustomer, getMessages, getSegments, isBotMessage, operatorsOnline, sendFeedbackPicker, sendMessage, sendNote, updateSegments } from "./crisp.js";
 import { scheduleAfterReply, scheduleFollowup, unscheduleFollowup } from "./followup.js";
@@ -149,7 +149,7 @@ export async function respond(env, websiteId, sessionId, { fingerprint, feedback
     r = await generateReply(env, history, { handedOff, customer, earlierCase, notes: teamNotes(env, messages), openGaps: gaps });
   } catch (e) {
     clearInterval(typing);
-    console.error("[ai] Lỗi OpenAI:", e?.message || e);
+    console.error("[ai] Lỗi AI:", e?.message || e);
     if (handedOff || state === "failed") {
       // Đã báo khách "team sẽ trả lời" ở lần trước: không lặp lại câu đó. AI hỏng 2 lần liền → coi như đã chuyển người.
       if (state === "failed") await setState(env, sessionId, "handoff");
@@ -249,7 +249,7 @@ export async function onResolved(env, websiteId, sessionId) {
   const keys = tagKeys(env);
   let category = segments.map((s) => tagOfSegment(env, s)).find(Boolean);
 
-  if (!category && cfg(env, "CLASSIFY_ON_RESOLVE") !== "false" && env.OPENAI_API_KEY) {
+  if (!category && cfg(env, "CLASSIFY_ON_RESOLVE") !== "false" && aiReady(env)) {
     try {
       const messages = await crisp(env, "GET", `/website/${websiteId}/conversation/${sessionId}/messages`);
       const transcript = toHistory(messages, 30, true)

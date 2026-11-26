@@ -1,6 +1,6 @@
 // @ts-nocheck  (JavaScript thuần: tắt phần kiểm tra kiểu TypeScript của trình sửa code Cloudflare)
 // Trang đăng nhập và trang trạng thái (đường dẫn /).
-import { MODE_LABELS, cfg, currentMode } from "../config.js";
+import { AI_PROVIDERS, MODE_LABELS, aiKey, aiModel, aiProvider, cfg, currentMode } from "../config.js";
 import { localNow, parseBusinessHours, parseDaysOff, teamStatus, tzLabel } from "../time.js";
 import { esc, getJSON } from "../util.js";
 import { uiVersion } from "./ui.js";
@@ -39,7 +39,7 @@ export async function statusPage(env, url) {
     ["CRISP_IDENTIFIER", !!env.CRISP_IDENTIFIER],
     ["CRISP_KEY", !!env.CRISP_KEY],
     ["CRISP_HOOK_SECRET", !!env.CRISP_HOOK_SECRET || cfg(env, "VERIFY_HOOKS") === "false"],
-    ["OPENAI_API_KEY", !!env.OPENAI_API_KEY],
+    [`${AI_PROVIDERS[aiProvider(env)].name} API key`, !!aiKey(env)],
     ["KV binding KB", !!env.KB],
     ["ADMIN_KEY", !!env.ADMIN_KEY],
   ];
@@ -64,7 +64,7 @@ ${row("Mode", esc(MODE_LABELS[currentMode(env)]))}
 ${row("Working hours", bh ? (parseBusinessHours(bh) ? `<code>${esc(bh)}</code> <span class="muted">(${esc(tz)})</span>` : `✗ Invalid format: <code>${esc(bh)}</code>`) : "Not set")}
 ${offs.length ? row("Days off", esc(offs.map(dayLabel).join(", "))) : ""}
 ${team ? row("Right now", team.open ? "Within working hours" : `${team.dayOff ? "Day off" : "Outside working hours"}. The bot tells customers the team is back ${esc(team.at)}.`) : ""}
-${row("Model", `<code>${esc(cfg(env, "OPENAI_MODEL"))}</code>`)}
+${row("AI", `${esc(AI_PROVIDERS[aiProvider(env)].name)}, model <code>${esc(aiModel(env))}</code>`)}
 ${row("Admin UI version", `<code>${esc(await uiVersion(env, url.origin))}</code>`)}</table></div>`
   );
 }

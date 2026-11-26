@@ -7,7 +7,7 @@ let state = {
   stateAt: 0, // when S was last read in full (Overview reads it again after a minute)
   an: {}, // analytics per month, loaded when a page needs it
   log: {}, // bot replies per month
-  models: null, // OpenAI models for Settings: null = not loaded, { loading }, { list }, { error }
+  models: {}, // models each AI provider's key can use, for Settings: { openai, anthropic }, each undefined (not loaded), { loading }, { list } or { error }
   syncing: false, // this tab is running "Sync now"
   // Choices made in the interface, kept while moving between pages
   ui: { tab: "snippets", q: "", exq: "", cf: "all", cq: "", month: null, groups: {} },

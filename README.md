@@ -81,7 +81,7 @@ npm run deploy
 Lưu ý:
 
 - Local là bản gốc. Đừng sửa code trên dashboard Cloudflare: lần deploy sau từ local sẽ ghi đè, và giao diện admin trên đó là bản đã build nên không sửa được.
-- Khoá bí mật (Crisp, `ADMIN_KEY`) nằm ở Settings → Variables and Secrets trên Cloudflare. Deploy không đụng tới. Khoá OpenAI nhập trong admin → Settings → AI (hoặc đặt `OPENAI_API_KEY` trên Cloudflare).
+- Khoá bí mật (Crisp, `ADMIN_KEY`) nằm ở Settings → Variables and Secrets trên Cloudflare. Deploy không đụng tới. Khoá AI nhập trong admin → Settings → AI: bot dùng Claude hoặc OpenAI, mỗi bên có khoá và model riêng (cũng đặt được `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` trên Cloudflare).
 - `vars`, KV `KB`, cron `* * * * *` khai trong [wrangler.jsonc](wrangler.jsonc). Đổi trên dashboard thì phải sửa cả ở đây, không thì lần deploy sau sẽ đè lại.
 - Deploy nhầm: `npm run versions` để xem các bản, hoặc vào tab Deployments trên dashboard để quay lại bản trước.
 
@@ -118,7 +118,7 @@ npx wrangler secret put CRISP_KEY
 npx wrangler secret put CRISP_HOOK_SECRET
 ```
 
-Rồi vào admin → Settings → AI nhập khoá OpenAI và chọn model, và đổi webhook production trong Crisp Marketplace sang `https://transtore-bot-prod.transtore.workers.dev/crisp/hooks`. Bot mode đang là Off: bật lại ở admin khi mọi thứ sẵn sàng.
+Rồi vào admin → Settings → AI chọn nhà cung cấp AI (Claude hoặc OpenAI), nhập khoá của bên đó và chọn model, và đổi webhook production trong Crisp Marketplace sang `https://transtore-bot-prod.transtore.workers.dev/crisp/hooks`. Bot mode đang là Off: bật lại ở admin khi mọi thứ sẵn sàng.
 
 ## Xem log bot đang chạy
 
@@ -156,7 +156,7 @@ npx wrangler secret put ADMIN_KEY -c wrangler.myapp.jsonc
 - Settings → Events → Production Web Hook: link `https://<worker>/crisp/hooks` (có sẵn để copy trong admin → Settings → Crisp connection), chọn 3 sự kiện `message:send`, `message:received`, `session:set_state`. Signing secret của hook này → `CRISP_HOOK_SECRET`.
 
 **6. Điền admin** tại `https://<worker>/admin`:
-- Settings: tên sản phẩm và mô tả, link help center, múi giờ và giờ làm việc, email hỗ trợ, khoá OpenAI và model.
+- Settings: tên sản phẩm và mô tả, link help center, múi giờ và giờ làm việc, email hỗ trợ, nhà cung cấp AI (Claude hoặc OpenAI) với khoá và model của từng bên.
 - Knowledge → Sync now. Help center không có sitemap thì dán link bài vào Settings → Help center pages.
 - Escalation: thông tin cần hỏi khách, định nghĩa P1–P4, lý do chuyển người riêng của app.
 
