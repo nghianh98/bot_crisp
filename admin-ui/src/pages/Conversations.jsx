@@ -1,6 +1,7 @@
 // Conversations: what customers asked and what the bot replied; filter, search, improve, delete, open in Crisp.
 import { useEffect, useState } from "react";
 import { Chips, MonthNav, crispUrl } from "../components/common.jsx";
+import { ExportQuestionsDialog } from "../components/ExportQuestions.jsx";
 import { openImprove } from "../components/Snippet.jsx";
 import { Btn, Header, Modal, More, closeModal, confirmBox, openModal } from "../components/ui.jsx";
 import { api } from "../lib/api.js";
@@ -122,7 +123,20 @@ export default function Conversations({ arg }) {
   useEffect(() => {
     if (arg && FILTERS[arg]) setUI({ cf: arg });
   }, [arg]);
-  const head = <Header title="Conversations" desc="Every reply the bot sent to customers. Click Improve to fix an answer for next time." right={<MonthNav />} />;
+  const head = (
+    <Header
+      title="Conversations"
+      desc="Every reply the bot sent to customers. Click Improve to fix an answer for next time."
+      right={
+        <div className="ph-acts">
+          <button type="button" className="btn" id="exportQuestions" onClick={() => openModal(<ExportQuestionsDialog />)}>
+            Export questions
+          </button>
+          <MonthNav />
+        </div>
+      }
+    />
+  );
   if (!log) {
     return (
       <>

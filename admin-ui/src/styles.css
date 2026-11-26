@@ -58,6 +58,7 @@ nav a[aria-current="page"] { background: var(--blues); color: var(--blue2); font
 .ph { margin-bottom: 8px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 .ph h1 { font-size: 24px; line-height: 1.25; letter-spacing: -0.01em; margin-bottom: 6px; }
 .ph p { margin: 0; color: var(--ink2); max-width: 68ch; }
+.ph-acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .sec { margin-top: 32px; }
 .sec > h2, .sec-h h2 { font-size: 16px; margin-bottom: 10px; }
 .sec-h { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }

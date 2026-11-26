@@ -43,7 +43,7 @@ export async function crisp(env, method, path, body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok || data.error) throw new Error(`Crisp ${method} ${path} → ${res.status} ${data.reason || ""}`);
+  if (!res.ok || data.error) throw Object.assign(new Error(`Crisp ${method} ${path} → ${res.status} ${data.reason || ""}`), { status: res.status, reason: data.reason || "" });
   return data.data;
 }
 

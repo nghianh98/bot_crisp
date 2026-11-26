@@ -27,6 +27,7 @@ training.js         Snippet và hướng dẫn do team viết
 style.js            Văn phong: độ dài câu trả lời, câu tự giới thiệu, câu trả lời mẫu của team (trang Writing style)
 tags.js             Tag vấn đề, tiền tố, segment trạng thái
 stats.js            Thống kê tháng, nhật ký trả lời, nhật ký thay đổi
+questions.js        Xuất câu hỏi của khách từ lịch sử hội thoại trên Crisp ra bảng tính (Conversations → Export questions)
 config.js           Giá trị mặc định (trung tính, không riêng app nào) và cài đặt
 compat.js           Tương thích dữ liệu cũ: bot chạy trước bản 2 của cài đặt giữ nguyên nội dung cũ; file sao lưu cũ
 crisp.js            Gọi API Crisp

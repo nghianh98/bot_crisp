@@ -6,6 +6,7 @@ import { unscheduleFollowups } from "../followup.js";
 import { handoffNote } from "../handoff.js";
 import { cleanCustomer, crisp, isTeamReply } from "../crisp.js";
 import { AI_PROVIDERS, FOLLOWUP_DEFAULT, GUIDANCE_CATS, MAX_CUSTOM_REASONS, MAX_DAYS_OFF, MAX_FIELDS, MAX_RULE_CHARS, MAX_TAGS, MAX_TEST_QUESTIONS, MODE_LABELS, PRIORITY_DEFAULT, PRIORITY_LEVELS, QUEUE, SETTINGS_FIELDS, SETTINGS_VERSION, TRIGGERS, UPSET_DEFAULT, URGENT_DEFAULT, UTC_OFFSETS, WAITING_DEFAULT, aiKey, aiModel, aiProvider, applySettings, cfg, currentMode, effortLevel, keyHint, normEscalation, normFollowup, normQuestions, upgradeSettings, withAiKey, withConfig } from "../config.js";
+import { exportQuestions } from "../questions.js";
 import { SYNC, SYNC_DAYS, autoSyncOf, helpOrigin, newSyncJob, normWebUrl, pageKey, rebuildKnowledge, rescheduleSync, selectorError, stepSync, storePage } from "../knowledge.js";
 import { asLog, forgetReplies, knownWebsite, logChange, normMonth, readLog } from "../stats.js";
 import { deleteDoc, loadDoc, updateDoc } from "../store.js";
@@ -45,6 +46,7 @@ export async function api(env, request, url) {
       case "GET /api/log": return json({ month: monthParam(env, url), items: (await readLog(env, monthParam(env, url))).items });
       case "POST /api/log": return json(await apiLogUpdate(env, body, who));
       case "POST /api/suggest": return json(await apiSuggest(env, body));
+      case "POST /api/questions": return json(await exportQuestions(env, body, who)); // Conversations → Export questions
       case "GET /api/export": return apiExport(env);
       case "POST /api/import": return json(await apiImport(env, body, who));
     }
@@ -682,7 +684,7 @@ export async function apiAnalyticsPeople(env, body) {
       found[sid] = first ? localNow(env, first.timestamp).day : null;
     } catch (e) {
       // Hội thoại đã bị xoá trên Crisp: bỏ qua nó. Lỗi khác (Crisp bận, hết hạn mức): dừng, lần mở trang sau đếm tiếp.
-      if (/→ 404 /.test(e?.message || "")) found[sid] = null;
+      if (e?.status === 404) found[sid] = null;
       else {
         console.warn("[stats] Không đọc được hội thoại để đếm lại:", e?.message || e);
         failed = true;
