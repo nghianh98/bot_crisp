@@ -10,7 +10,8 @@ import { getTraining } from "./training.js";
 import { UserError, clip } from "./util.js";
 
 // brief = true: thêm field handoff_brief (ghi chú bàn giao cho team, xem handoff.js)
-export const replySchema = (keys, { brief = false } = {}) => {
+// gaps = true: thêm field gap_repeat (hội thoại đã có câu thiếu kiến thức đang mở, xem openGapsBlock)
+export const replySchema = (keys, { brief = false, gaps = false } = {}) => {
   const s = {
     type: "object",
     additionalProperties: false,
@@ -28,6 +29,10 @@ export const replySchema = (keys, { brief = false } = {}) => {
   if (brief) {
     s.required.push("handoff_brief");
     s.properties.handoff_brief = BRIEF_SCHEMA;
+  }
+  if (gaps) {
+    s.required.push("gap_repeat");
+    s.properties.gap_repeat = { type: "integer", description: "Number of the open_gaps item this reply continues; 0 when it is a different issue or knowledge_gap is false" };
   }
   return s;
 };
@@ -283,6 +288,17 @@ ${notes.map((n) => `- ${[n.by, day(n.t)].filter(Boolean).join(", ") || "Team"}: 
 </team_notes>`;
 }
 
+// Hội thoại đã có câu hỏi thiếu kiến thức đang chờ team (stats.js → openGaps). Chỉ thêm vào prompt khi có,
+// để AI báo tin mới là nói tiếp vấn đề đó hay là vấn đề khác (bot.js: mỗi vấn đề một mục ở Suggestions).
+export function openGapsBlock(gaps) {
+  if (!gaps?.length) return "";
+  return `<open_gaps>
+Earlier in this conversation the snippets and help center did not cover these customer messages. Each one is already on the team's list of missing knowledge:
+${gaps.map((g, i) => `${i + 1}. ${g.q.replace(/\s+/g, " ")}`).join("\n")}
+</open_gaps>
+Set "gap_repeat" for this reply: if knowledge_gap is true and the customer is still on the same issue as an item above (for example they send the details you asked for, add to it, or ask it again in other words), give that item's number. Give 0 when the customer has moved to a different issue, or when knowledge_gap is false.`;
+}
+
 /* Làm rõ câu hỏi trước khi tìm bài (chỉ dùng khi help center lớn, xem retrieval.js): một lượt AI ngắn, không nghĩ,
    đọc đoạn chat gần đây + tên mọi bài → câu hỏi viết lại cho đủ ý (bằng ngôn ngữ của help center), từ khoá, và các bài nên đọc.
    Nhờ vậy khách hỏi cộc lốc ("vẫn không được"), hỏi bằng ngôn ngữ khác, hay nhắc lại chuyện ở đầu cuộc chat vẫn tìm ra đúng bài. */
@@ -321,7 +337,7 @@ ${titles.map((t, i) => `${i + 1}. ${t}`).join("\n")}`,
   };
 }
 
-export async function generateReply(env, history, { handedOff = false, customer = null, earlierCase = false, notes = [] } = {}) {
+export async function generateReply(env, history, { handedOff = false, customer = null, earlierCase = false, notes = [], openGaps = [] } = {}) {
   const long = !!env.__long; // chạy trong Durable Object (hoặc khung Test the bot): không bị giới hạn 30 giây
   // Help center lớn: chỉ lấy các bài sát câu hỏi. Bước làm rõ câu hỏi tốn thêm vài giây nên chỉ chạy khi có thời gian (long).
   const [style, knowledge] = await Promise.all([getStyle(env), loadKnowledge(env, history, long ? (titles) => refineQuery(env, history, titles) : null)]);
@@ -329,12 +345,12 @@ export async function generateReply(env, history, { handedOff = false, customer 
   // Câu mẫu của team chọn theo tin của khách: đặt sau phần cố định để giữ prompt cache
   const examples = examplesBlock(cfg(env, "PRODUCT_NAME"), pickExamples(style.examples, history));
   const show = imagesToShow(env, history);
-  const instructions = (imagesNote) => [base, examples, customerBlock(customer), notesBlock(cfg(env, "PRODUCT_NAME"), notes), imagesNote, handedOff ? handedOffNote(env) : earlierCase && EARLIER_CASE_NOTE].filter(Boolean).join("\n\n");
+  const instructions = (imagesNote) => [base, examples, customerBlock(customer), notesBlock(cfg(env, "PRODUCT_NAME"), notes), openGapsBlock(openGaps), imagesNote, handedOff ? handedOffNote(env) : earlierCase && EARLIER_CASE_NOTE].filter(Boolean).join("\n\n");
   const req = {
     instructions: instructions(show.size ? IMAGES_NOTE : null),
     input: toInput(history, show, "high"),
     schemaName: "support_reply",
-    schema: replySchema(tagKeys(env), { brief: briefOn(env) }),
+    schema: replySchema(tagKeys(env), { brief: briefOn(env), gaps: openGaps.length > 0 }),
   };
   const started = Date.now();
   const effort = effortLevel(env);

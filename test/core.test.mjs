@@ -9,7 +9,7 @@ import { withConfig } from "../src/config.js";
 import { effortLevel } from "../src/config.js";
 import { freshTimestamp, getMessages, verifySignature } from "../src/crisp.js";
 import { alreadyNudged, claimDue, processFollowups, scheduleFollowup, unscheduleFollowup } from "../src/followup.js";
-import { appendLog, hasOpenGap, recordStats } from "../src/stats.js";
+import { appendLog, openGaps, recordStats } from "../src/stats.js";
 import { loadDoc, updateDoc } from "../src/store.js";
 import { buildIndex, loadKnowledge, rank, select, splitArticles } from "../src/retrieval.js";
 import { notesBlock } from "../src/ai.js";
@@ -529,14 +529,22 @@ test("store: nothing is written when the change returns undefined", async () => 
   assert.deepEqual(await loadDoc(e, "k"), { n: 1 });
 });
 
-test("suggestions: one open missing-knowledge item per conversation, not one per message", async () => {
+test("suggestions: one item per issue: a follow-up on the same issue adds none, a different issue adds one", async () => {
   const now = Date.now();
   const KB = fakeKV();
   const messages = [msg("user", "it says my theme needs to be analyzed", now - 9000)];
+  const asked = []; // what the AI was sent each time
+  let repeat = 0; // the AI's verdict for the next reply
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, opt = {}) => {
     url = String(url);
-    if (url.includes("/v1/responses")) return new Response(JSON.stringify({ status: "completed", output_text: JSON.stringify({ reply: `Reply ${messages.length}`, action: "ask_info", category: "other", knowledge_gap: true, urgent: false, priority: "P3", sources: [] }) }));
+    if (url.includes("/v1/responses")) {
+      const req = JSON.parse(opt.body);
+      asked.push(req);
+      const out = { reply: `Reply ${asked.length}`, action: "ask_info", category: "other", knowledge_gap: true, urgent: false, priority: "P3", sources: [] };
+      if (req.text.format.schema.required.includes("gap_repeat")) out.gap_repeat = repeat;
+      return new Response(JSON.stringify({ status: "completed", output_text: JSON.stringify(out) }));
+    }
     const u = new URL(url);
     if ((opt.method || "GET") === "GET") {
       if (u.pathname.endsWith("/messages")) return new Response(JSON.stringify({ error: false, data: u.searchParams.has("timestamp_before") ? [] : messages }));
@@ -548,19 +556,32 @@ test("suggestions: one open missing-knowledge item per conversation, not one per
     const e = await withConfig({ KB, CRISP_IDENTIFIER: "i", CRISP_KEY: "k", OPENAI_API_KEY: "sk", BOT_MODE: "always", BOT_NAME: "Bot" });
     const month = localNow(e).month;
     const gaps = () => JSON.parse(KB.m.get(`log:${month}`)).items.map((x) => x.gap);
-    await respond(e, "w", "s", { fingerprint: messages.at(-1).fingerprint });
-    // The customer sends the details the bot asked for: still the same issue
-    messages.push(bot("Reply 1", now - 8000), msg("user", "1. Dawn 2. In switcher page 4. 9128", now - 7000));
-    await respond(e, "w", "s", { fingerprint: messages.at(-1).fingerprint });
+    const say = async (text, t) => {
+      if (asked.length) messages.push(bot(`Reply ${asked.length}`, t - 500));
+      if (text) messages.push(msg("user", text, t));
+      await respond(e, "w", "s", { fingerprint: messages.at(-1).fingerprint });
+    };
+    // Issue 1, first message: nothing open yet, so the AI is not asked about earlier gaps
+    await say(null, 0);
+    assert.equal(asked[0].instructions.includes("<open_gaps>"), false);
+    assert.equal(asked[0].text.format.schema.required.includes("gap_repeat"), false);
+    // Issue 1, the customer sends the details the bot asked for: same issue, no second item
+    repeat = 1;
+    await say("1. Dawn 2. In switcher page 4. 9128", now - 7000);
+    assert.match(asked[1].instructions, /<open_gaps>[\s\S]*1\. it says my theme needs to be analyzed/);
     assert.deepEqual(gaps(), [true, false]);
-    assert.equal(JSON.parse(KB.m.get(`stats:${month}`)).bot.gaps, 1);
-    assert.equal(await hasOpenGap(e, "other-chat"), false); // another conversation still gets its own item
-    // Once the team has handled the open item, a later gap in the same chat is listed again
-    const first = JSON.parse(KB.m.get(`log:${month}`)).items[0].id;
-    await apiLogUpdate(e, { month, id: first, st: "dismissed" });
-    messages.push(bot("Reply 3", now - 6000), msg("user", "does it support bidirectional translation?", now - 5000));
-    await respond(e, "w", "s", { fingerprint: messages.at(-1).fingerprint });
+    // Issue 2 in the same chat, while issue 1 is still open: it gets its own item
+    repeat = 0;
+    await say("does it support bidirectional translation?", now - 5000);
     assert.deepEqual(gaps(), [true, false, true]);
+    // Issue 2, a follow-up message: the AI now sees both open items and points at the second
+    repeat = 2;
+    await say("I mean Arabic to English and back", now - 3000);
+    assert.match(asked[3].instructions, /2\. does it support bidirectional translation\?/);
+    assert.deepEqual(gaps(), [true, false, true, false]);
+    assert.equal(JSON.parse(KB.m.get(`stats:${month}`)).bot.gaps, 2);
+    assert.deepEqual((await openGaps(e, "s")).map((x) => x.q), ["it says my theme needs to be analyzed", "does it support bidirectional translation?"]);
+    assert.deepEqual(await openGaps(e, "other-chat"), []);
   } finally {
     globalThis.fetch = realFetch;
   }

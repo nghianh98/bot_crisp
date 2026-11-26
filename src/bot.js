@@ -7,7 +7,7 @@ import { scheduleAfterReply, scheduleFollowup, unscheduleFollowup } from "./foll
 import { handoffNote } from "./handoff.js";
 import { runSoon } from "./runner.js";
 import { clearState, getState, setState } from "./state.js";
-import { appendLog, hasOpenGap, markLog, recordStats } from "./stats.js";
+import { appendLog, markLog, openGaps, recordStats } from "./stats.js";
 import { tagKeys, tagName, tagOfSegment } from "./tags.js";
 import { clip, list, sleep, uid } from "./util.js";
 
@@ -140,12 +140,13 @@ export async function respond(env, websiteId, sessionId, { fingerprint, feedback
   if (!history.length) return;
 
   // Bật "đang soạn" + đọc thông tin khách app đã gửi vào Crisp (store domain, plan…) để bot không hỏi lại
-  const [customer] = await Promise.all([getCustomer(env, websiteId, sessionId), compose(env, websiteId, sessionId, true)]);
+  // gaps: các câu thiếu kiến thức của hội thoại này đang chờ team ở Suggestions, để AI biết tin mới là vấn đề cũ hay vấn đề khác
+  const [customer, gaps] = await Promise.all([getCustomer(env, websiteId, sessionId), openGaps(env, sessionId), compose(env, websiteId, sessionId, true)]);
   // AI nghĩ lâu (chạy trong Durable Object): nhắc lại "đang soạn" đều đặn để khách biết bot vẫn đang trả lời
   const typing = env.__long ? setInterval(() => compose(env, websiteId, sessionId, true), 8000) : null;
   let r;
   try {
-    r = await generateReply(env, history, { handedOff, customer, earlierCase, notes: teamNotes(env, messages) });
+    r = await generateReply(env, history, { handedOff, customer, earlierCase, notes: teamNotes(env, messages), openGaps: gaps });
   } catch (e) {
     clearInterval(typing);
     console.error("[ai] Lỗi OpenAI:", e?.message || e);
@@ -194,9 +195,9 @@ export async function respond(env, websiteId, sessionId, { fingerprint, feedback
   if (newHandoff && env.__esc.note) {
     await sendNote(env, websiteId, sessionId, handoffNote(env, r, question)).catch((e) => console.warn("[handoff] Không gửi được note:", e?.message || e));
   }
-  // Thiếu kiến thức: mỗi hội thoại chỉ đưa lên Suggestions (và đếm) một lần cho tới khi team xử lý mục đó.
-  // Các tin sau của khách trong cùng hội thoại thường vẫn là vấn đề đó (vd khách gửi thông tin bot vừa hỏi).
-  const newGap = !!r.knowledge_gap && !(await hasOpenGap(env, sessionId));
+  // Thiếu kiến thức: mỗi vấn đề chỉ đưa lên Suggestions (và đếm) một lần. AI báo gap_repeat = số thứ tự của mục đang mở
+  // mà tin này nói tiếp (vd khách gửi thông tin bot vừa hỏi); 0 = vấn đề khác, được ghi thành mục mới.
+  const newGap = !!r.knowledge_gap && !(r.gap_repeat >= 1 && r.gap_repeat <= gaps.length);
   await recordStats(env, (s, day) => {
     const b = s.bot;
     b.answers++;

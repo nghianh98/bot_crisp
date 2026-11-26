@@ -60,17 +60,19 @@ export async function readLog(env, month, migrate = true) {
   return log;
 }
 
-/* Hội thoại này đã có một câu hỏi "thiếu kiến thức" còn mở ở trang Suggestions chưa (trong tháng này).
-   Khách thường nhắn tiếp về cùng một vấn đề (vd trả lời các thông tin bot vừa hỏi), và AI lại báo thiếu kiến thức lần nữa:
-   bot.js dùng hàm này để mỗi hội thoại chỉ có một mục đang mở ở Suggestions, không lặp lại cho từng tin.
-   Team đã xử lý mục cũ (Create snippet / Dismiss) hoặc xoá nó: câu thiếu kiến thức kế tiếp của hội thoại lại được đưa lên. */
-export async function hasOpenGap(env, sessionId) {
-  if (!env.KB) return false;
+/* Các câu hỏi "thiếu kiến thức" của hội thoại này còn mở ở trang Suggestions (trong tháng này), cũ → mới: [{ id, q }].
+   bot.js đưa danh sách này cho AI để nó xét tin mới của khách là nói tiếp một vấn đề đã ghi (vd khách gửi thông tin bot
+   vừa hỏi) hay là vấn đề khác: mỗi vấn đề chỉ có một mục ở Suggestions, hai vấn đề khác nhau thì có hai mục. */
+export async function openGaps(env, sessionId, max = 5) {
+  if (!env.KB) return [];
   try {
-    return asLog(await loadDoc(env, `log:${localNow(env).month}`)).items.some((x) => x.sid === sessionId && x.gap && !x.st);
+    return asLog(await loadDoc(env, `log:${localNow(env).month}`))
+      .items.filter((x) => x.sid === sessionId && x.gap && !x.st && x.q)
+      .slice(-max)
+      .map((x) => ({ id: x.id, q: x.q }));
   } catch (e) {
     console.warn("[log] Lỗi:", e?.message || e);
-    return false;
+    return [];
   }
 }
 
