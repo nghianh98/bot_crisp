@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { capHistory, pauseHours, resolvedSinceLastReply, respond, shouldAnswer, teamNotes, toHistory } from "../src/bot.js";
-import { apiAi, apiAnalytics, apiAnalyticsReset, apiLogUpdate, apiSettings, apiSnippets, apiState } from "../src/admin/api.js";
+import { apiAi, apiAnalytics, apiAnalyticsReset, apiLogUpdate, apiSettings, apiSnippets, apiState, apiTest } from "../src/admin/api.js";
 import { localNow, parseBusinessHours, parseDaysOff, teamAvailabilityNote, teamStatus, tzLabel } from "../src/time.js";
 import { statusPage } from "../src/admin/pages.js";
 import { withConfig } from "../src/config.js";
@@ -756,4 +756,28 @@ test("settings → AI: switching provider or model sends one test request first,
   // Back to OpenAI: tested with OpenAI, and the Claude key and model stay saved for next time
   calls = await withFetch(() => openaiSays({ ok: true }), async () => apiSettings(await withConfig({ KB }), { settings: { aiProvider: "openai" } }, "An"));
   assert.deepEqual([calls.length, calls[0].url, calls[0].body.model, saved().aiProvider, saved().claudeModel, KB.m.has("secret:anthropic")], [1, "https://api.openai.com/v1/responses", "gpt-6-nova", "openai", "claude-sonnet-5-5", true]);
+});
+
+test("test the bot: one question can be answered by the other AI provider, and the bot itself doesn't change", async () => {
+  const settings = JSON.stringify({ v: 3, model: "gpt-6-luna", claudeModel: "claude-sonnet-5-5" });
+  const KB = fakeKV({ "cfg:settings": settings, "secret:openai": JSON.stringify({ key: OPENAI_KEY }), "secret:anthropic": JSON.stringify({ key: CLAUDE_KEY }) });
+  const e = await withConfig({ KB });
+  const ask = { messages: [{ role: "user", content: "hello" }] };
+  const answer = (c) => (c.url.includes("anthropic.com") ? claudeSays(REPLY) : openaiSays(REPLY));
+  // As saved: the provider the bot uses (OpenAI here), and the reply says who wrote it
+  let r;
+  let calls = await withFetch(answer, async () => (r = await apiTest(e, ask)));
+  assert.deepEqual([calls.length, calls[0].url, r.reply, r.ai], [1, "https://api.openai.com/v1/responses", "Hi there.", { provider: "openai", name: "OpenAI", model: "gpt-6-luna" }]);
+  // Try Claude: same question, sent to Claude with the Claude model that is saved
+  calls = await withFetch(answer, async () => (r = await apiTest(e, { ...ask, provider: "anthropic" })));
+  assert.deepEqual([calls.length, calls[0].url, calls[0].body.model, r.reply, r.ai], [1, "https://api.anthropic.com/v1/messages", "claude-sonnet-5-5", "Hi there.", { provider: "anthropic", name: "Claude", model: "claude-sonnet-5-5" }]);
+  assert.equal(KB.m.get("cfg:settings"), settings); // nothing was saved: customers still get OpenAI
+  assert.equal((await withConfig({ KB })).AI_PROVIDER, undefined);
+  // Claude fails: the tester sees the backup reply a customer would get, and the reason
+  const denied = { type: "error", error: { type: "permission_error", message: "Your organization does not have access to this model." } };
+  await withFetch(() => new Response(JSON.stringify(denied), { status: 403 }), async () => (r = await apiTest(e, { ...ask, provider: "anthropic" })));
+  assert.deepEqual([r.action, r.failed, r.ai.name], ["handoff", "Claude 403: Your organization does not have access to this model.", "Claude"]);
+  // No key for that provider: said plainly, nothing is sent
+  const noClaude = await withConfig({ KB: fakeKV({ "cfg:settings": settings, "secret:openai": JSON.stringify({ key: OPENAI_KEY }) }) });
+  await withFetch(() => assert.fail("no request expected"), () => assert.rejects(apiTest(noClaude, { ...ask, provider: "anthropic" }), /Add a Claude API key in Settings → AI to try it here/));
 });

@@ -8,6 +8,8 @@ import { Chips, SrcLinks } from "./common.jsx";
 import { openImprove } from "./Snippet.jsx";
 import { Btn, Modal, closeModal, openModal } from "./ui.jsx";
 
+const AI_NAMES = { anthropic: "Claude", openai: "OpenAI" }; // the AI providers (config.js → AI_PROVIDERS)
+
 /** First letter of the bot's name, shown as its avatar */
 export const botInitial = (S) => (S?.settings.botName || "T").trim().charAt(0).toUpperCase();
 
@@ -34,8 +36,10 @@ function BotMessage({ m, i, initial }) {
         {r ? (
           <div className="trace">
             <div className="chips">
-              <Chips x={{ act: r.action, cat: r.category, urg: r.urgent, gap: r.knowledge_gap, pri: r.priority, img: r.images }} />
+              <Chips x={{ act: r.action, cat: r.category, urg: r.urgent, gap: r.knowledge_gap, pri: r.priority, img: r.images, err: r.failed }} />
             </div>
+            {r.failed ? <div className="pv-fail">The AI failed, so a real customer would get this backup reply and be handed to the team. Reason: {r.failed}</div> : null}
+            {r.retried && !r.failed ? <div className="muted">The first try failed ({r.retried}), so this is the second try.</div> : null}
             {r.imagesFailed ? <div>The AI couldn't open the image, so it answered without seeing it ({r.imagesFailed}).</div> : null}
             <div>
               Sources: <SrcLinks sources={r.sources} />
@@ -55,7 +59,10 @@ function BotMessage({ m, i, initial }) {
               <button type="button" className="lk" onClick={() => openImprove({ q: m.q, a: m.content, sources: r.sources || [] })}>
                 Improve this answer
               </button>{" "}
-              <span className="muted">{(r.ms / 1000).toFixed(1)} s</span>
+              <span className="muted">
+                {r.ai ? `${r.ai.name} ${r.ai.model} · ` : ""}
+                {(r.ms / 1000).toFixed(1)} s
+              </span>
             </div>
           </div>
         ) : m.note ? (
@@ -110,6 +117,10 @@ export default function Preview() {
   const initial = botInitial(S);
   const qs = S?.testQuestions || [];
   const custN = Object.keys(customerData(P.cust)).length;
+  // The AI the bot uses, and the other one: a test can be answered by the other one to compare before switching in Settings
+  const savedAi = S?.settings.aiProvider === "anthropic" ? "anthropic" : "openai";
+  const otherAi = savedAi === "anthropic" ? "openai" : "anthropic";
+  const otherReady = !!S?.ai?.[otherAi]?.from;
 
   // Keep the newest message in view
   useEffect(() => {
@@ -179,6 +190,18 @@ export default function Preview() {
           <option value="exact">try: exactly as written</option>
         </select>
       </label>
+      {S ? (
+        <label className="pv-opt" htmlFor="pvAi">
+          AI{" "}
+          <select id="pvAi" value={P.ai === otherAi ? otherAi : ""} onChange={(e) => setPreview({ ai: e.target.value })}>
+            <option value="">as saved ({AI_NAMES[savedAi]})</option>
+            <option value={otherAi} disabled={!otherReady}>
+              try: {AI_NAMES[otherAi]}
+              {otherReady ? "" : " (add its key in Settings first)"}
+            </option>
+          </select>
+        </label>
+      ) : null}
       <details className="pv-cust">
         <summary>
           Customer data from the app <span id="pvCustN">{custN ? `(${custN})` : ""}</span>

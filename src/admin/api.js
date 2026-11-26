@@ -585,6 +585,12 @@ export async function apiTest(env, body) {
   if (!msgs.length || msgs.at(-1).role !== "user") bad("Type a customer question");
   // Thử một cách dùng snippet khác với cách đang lưu, chỉ cho lần hỏi thử này (bot thật không đổi)
   if (body.snippetMode === "knowledge" || body.snippetMode === "exact") env = { ...env, SNIPPET_MODE: body.snippetMode };
+  // Thử trả lời bằng một nhà cung cấp AI chỉ cho lần hỏi thử này (bot thật không đổi), với model đã lưu của bên đó:
+  // để team xem Claude / OpenAI trả lời thế nào trước khi chuyển bot sang bên đó ở Settings → AI.
+  if (body.provider === "anthropic" || body.provider === "openai") {
+    if (!aiKey(env, body.provider)) bad(`Add a ${AI_PROVIDERS[body.provider].name} API key in Settings → AI to try it here.`);
+    env = { ...env, AI_PROVIDER: body.provider };
+  }
   const t0 = Date.now();
   let r;
   try {
@@ -597,7 +603,8 @@ export async function apiTest(env, body) {
   const feedback = r.action === "answer" && !body.handedOff && !r.urgent && !r.knowledge_gap && fu.feedback ? { text: fu.feedbackText, yes: fu.yesLabel, no: fu.noLabel, thanks: fu.thanksText } : null;
   // Đúng note team sẽ thấy trong Crisp khi bot vừa chuyển người (bot.js → handoffNote)
   const teamNote = r.action === "handoff" && !body.handedOff && env.__esc.note ? handoffNote(env, r, msgs.at(-1).content) : null;
-  return { ...r, feedback, teamNote, ms: Date.now() - t0 };
+  // ai: bên nào và model nào đã viết câu trả lời này (khung Test the bot ghi dưới câu trả lời)
+  return { ...r, feedback, teamNote, ms: Date.now() - t0, ai: { provider: aiProvider(env), name: AI_PROVIDERS[aiProvider(env)].name, model: aiModel(env) } };
 }
 
 export async function apiAnalytics(env, month) {

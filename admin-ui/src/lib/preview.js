@@ -9,6 +9,7 @@ let P = {
   open: false,
   hand: false, // "Pretend the conversation was already handed off"
   snip: "", // try snippets "knowledge" / "exact", or "" = as saved
+  ai: "", // answer with this AI provider ("anthropic" / "openai") for the test only, or "" = the one the bot uses
   cust: "", // customer data, one "key: value" per line
   focus: 0, // bumped to put the cursor in the question box
 };
@@ -78,9 +79,11 @@ export async function pvAsk(text, att = []) {
   let handoff = false;
   try {
     const history = P.msgs.filter((m) => m.role === "user" || m.role === "assistant").map((m) => (m.images ? { role: m.role, content: m.content, images: m.images } : { role: m.role, content: m.content }));
-    const r = await api("/api/test", { messages: history, handedOff: P.hand, customer: customerData(), snippetMode: P.snip || undefined });
+    const r = await api("/api/test", { messages: history, handedOff: P.hand, customer: customerData(), snippetMode: P.snip || undefined, provider: P.ai || undefined });
     reply = { role: "assistant", content: r.reply, meta: r, q: text || mine.content };
-    handoff = r.action === "handoff"; // from here on the test conversation counts as handed off
+    // From here on the test conversation counts as handed off. Not after an AI failure: the real bot then tries the
+    // customer's next message normally, so the next test question does too.
+    handoff = r.action === "handoff" && !r.failed;
   } catch (e) {
     reply = { role: "error", content: `Couldn't test: ${e.message}` };
   }

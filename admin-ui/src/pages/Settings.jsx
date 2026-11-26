@@ -277,7 +277,7 @@ function ProviderCard({ id, d, setD }) {
       {picked && !inUse ? (
         <p className="prov-note" role="status">
           {ai.from
-            ? `The bot still uses ${other}. Click Save settings to switch: ${P.name} gets one test request first, and the bot only switches if it answers.`
+            ? `The bot still uses ${other}. To see how ${P.name} answers first, set AI to "try: ${P.name}" in Test the bot. Save settings makes the switch: ${P.name} gets one test request, and the bot only switches if it answers.`
             : `The bot still uses ${other}. Add a ${P.name} API key below, then click Save settings.`}
         </p>
       ) : null}
