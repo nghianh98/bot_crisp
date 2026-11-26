@@ -60,6 +60,20 @@ export async function readLog(env, month, migrate = true) {
   return log;
 }
 
+/* Hội thoại này đã có một câu hỏi "thiếu kiến thức" còn mở ở trang Suggestions chưa (trong tháng này).
+   Khách thường nhắn tiếp về cùng một vấn đề (vd trả lời các thông tin bot vừa hỏi), và AI lại báo thiếu kiến thức lần nữa:
+   bot.js dùng hàm này để mỗi hội thoại chỉ có một mục đang mở ở Suggestions, không lặp lại cho từng tin.
+   Team đã xử lý mục cũ (Create snippet / Dismiss) hoặc xoá nó: câu thiếu kiến thức kế tiếp của hội thoại lại được đưa lên. */
+export async function hasOpenGap(env, sessionId) {
+  if (!env.KB) return false;
+  try {
+    return asLog(await loadDoc(env, `log:${localNow(env).month}`)).items.some((x) => x.sid === sessionId && x.gap && !x.st);
+  } catch (e) {
+    console.warn("[log] Lỗi:", e?.message || e);
+    return false;
+  }
+}
+
 export async function appendLog(env, entry) {
   if (!env.KB) return;
   try {

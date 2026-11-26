@@ -7,7 +7,7 @@ import { scheduleAfterReply, scheduleFollowup, unscheduleFollowup } from "./foll
 import { handoffNote } from "./handoff.js";
 import { runSoon } from "./runner.js";
 import { clearState, getState, setState } from "./state.js";
-import { appendLog, markLog, recordStats } from "./stats.js";
+import { appendLog, hasOpenGap, markLog, recordStats } from "./stats.js";
 import { tagKeys, tagName, tagOfSegment } from "./tags.js";
 import { clip, list, sleep, uid } from "./util.js";
 
@@ -194,12 +194,15 @@ export async function respond(env, websiteId, sessionId, { fingerprint, feedback
   if (newHandoff && env.__esc.note) {
     await sendNote(env, websiteId, sessionId, handoffNote(env, r, question)).catch((e) => console.warn("[handoff] Không gửi được note:", e?.message || e));
   }
+  // Thiếu kiến thức: mỗi hội thoại chỉ đưa lên Suggestions (và đếm) một lần cho tới khi team xử lý mục đó.
+  // Các tin sau của khách trong cùng hội thoại thường vẫn là vấn đề đó (vd khách gửi thông tin bot vừa hỏi).
+  const newGap = !!r.knowledge_gap && !(await hasOpenGap(env, sessionId));
   await recordStats(env, (s, day) => {
     const b = s.bot;
     b.answers++;
     if (r.action === "ask_info") b.askInfo++;
     if (countHandoff) b.handoffs++;
-    if (r.knowledge_gap) b.gaps++;
+    if (newGap) b.gaps++;
     if (r.urgent) b.urgent++;
     const first = !s.botConv[sessionId];
     s.botConv[sessionId] ||= "bot";
@@ -214,7 +217,7 @@ export async function respond(env, websiteId, sessionId, { fingerprint, feedback
   await appendLog(env, {
     id: uid(), t: Date.now(), w: websiteId, sid: sessionId,
     q: clip(question, 300, true), a: clip(r.reply, 700, true),
-    act: r.action, cat: r.category, urg: !!r.urgent, gap: !!r.knowledge_gap, pri: r.priority || undefined,
+    act: r.action, cat: r.category, urg: !!r.urgent, gap: newGap, pri: r.priority || undefined,
     src: (r.sources || []).slice(0, 5).map((x) => clip(x, 200)), ho: handedOff || undefined,
     img: r.images || undefined, // số ảnh của khách AI đã xem cho câu trả lời này
     err: r.failed || undefined, // AI hỏng, khách nhận câu dự phòng (trang Conversations hiện nhãn "AI error")
