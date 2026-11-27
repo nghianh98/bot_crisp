@@ -1364,3 +1364,42 @@ test("ask_info is for the team's list of details; a question to understand the i
   const off = await withConfig({ KB: fakeKV({ "cfg:settings": JSON.stringify({ v: 3, escalation: { askInfo: false, fields } }) }) });
   assert.match(actionRules(off), /Do not use "ask_info": hand off directly/);
 });
+
+test("small tasks (picking articles, tagging) run on the model for small tasks when one is chosen; replies never do", async () => {
+  const realFetch = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url, opt = {}) => {
+    const req = JSON.parse(opt.body);
+    asked.push(req.model);
+    return new Response(JSON.stringify({ model: req.model, stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ ok: true, category: "other" }) }], usage: { input_tokens: 1, output_tokens: 1 } }));
+  };
+  try {
+    const kv = (extra) => fakeKV({ "cfg:settings": JSON.stringify({ v: 3, aiProvider: "anthropic", claudeModel: "claude-opus-5-5", ...extra }), "secret:anthropic": JSON.stringify({ key: "sk-ant-x" }) });
+    const schema = { type: "object", additionalProperties: false, required: ["ok"], properties: { ok: { type: "boolean" } } };
+    const req = { instructions: "x", input: [{ role: "user", content: "hi" }], schemaName: "t", schema };
+    // No model chosen for small tasks: everything runs on the main model
+    let e = await withConfig({ KB: kv({}) });
+    await callAI(e, { ...req, side: true });
+    assert.deepEqual(asked, ["claude-opus-5-5"]);
+    // Chosen: small tasks use it, replies keep the main model
+    asked.length = 0;
+    e = await withConfig({ KB: kv({ claudeSideModel: "claude-haiku-5-5" }) });
+    await callAI(e, { ...req, side: true });
+    await callAI(e, req);
+    assert.deepEqual(asked, ["claude-haiku-5-5", "claude-opus-5-5"]);
+    // The chosen model is tried before it is saved: a wrong name saves nothing
+    globalThis.fetch = async (url, opt = {}) => {
+      const req2 = JSON.parse(opt.body);
+      if (req2.model === "claude-nope") return new Response(JSON.stringify({ error: { message: "model: claude-nope not found" } }), { status: 404 });
+      return new Response(JSON.stringify({ model: req2.model, stop_reason: "end_turn", content: [{ type: "text", text: '{"ok":true}' }], usage: {} }));
+    };
+    const KB = kv({});
+    e = await withConfig({ KB });
+    await assert.rejects(apiSettings(e, { settings: { claudeSideModel: "claude-nope" } }, "t"), /model for small tasks, claude-nope/);
+    assert.equal(JSON.parse(KB.m.get("cfg:settings")).claudeSideModel, undefined);
+    await apiSettings(e, { settings: { claudeSideModel: "claude-haiku-5-5" } }, "t");
+    assert.equal(JSON.parse(KB.m.get("cfg:settings")).claudeSideModel, "claude-haiku-5-5");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

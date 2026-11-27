@@ -25,6 +25,10 @@ export const DEFAULTS = {
   // Mỗi bên có khoá và model riêng; đổi bên không xoá gì của bên kia.
   AI_PROVIDER: "openai",
   ANTHROPIC_MODEL: "claude-opus-5-5",
+  // Model cho việc phụ (chọn bài help center cho câu hỏi, gắn tag lúc Resolve): việc ngắn, không cần nghĩ, model nhỏ làm được và rẻ hơn nhiều.
+  // Trống = dùng luôn model chính. Chọn trên /admin → Settings → AI.
+  OPENAI_SIDE_MODEL: "",
+  ANTHROPIC_SIDE_MODEL: "",
   ANTHROPIC_MAX_TOKENS: "16000", // hạn mức đầu ra của Claude, cũng tính cả phần AI "nghĩ"
   // Thời gian cho AI khi trả lời khách (mili giây). Cloudflare chỉ cho bot chạy thêm 30 giây sau khi nhận tin của Crisp,
   // nên: lần gọi đầu tối đa AI_FIRST_MS; nếu hỏng thì thử lại 1 lần, nghĩ ít hơn, sao cho tổng không quá AI_TOTAL_MS.
@@ -228,6 +232,8 @@ export const SETTINGS_FIELDS = {
   aiProvider: { env: "AI_PROVIDER", label: "AI provider", values: ["openai", "anthropic"] },
   model: { env: "OPENAI_MODEL", label: "OpenAI model", max: 60, required: true },
   claudeModel: { env: "ANTHROPIC_MODEL", label: "Claude model", max: 60, required: true },
+  sideModel: { env: "OPENAI_SIDE_MODEL", label: "OpenAI model for small tasks", max: 60 },
+  claudeSideModel: { env: "ANTHROPIC_SIDE_MODEL", label: "Claude model for small tasks", max: 60 },
   effort: { env: "OPENAI_REASONING_EFFORT", label: "Reasoning effort", values: ["off", "low", "medium", "high"] },
   customerImages: { env: "CUSTOMER_IMAGES", label: "Images from customers", values: ["on", "off"] },
   // Conversations → Export questions: các chat test của team không đưa vào file. Mỗi dòng một link hội thoại trên Crisp
@@ -268,12 +274,14 @@ export async function withConfig(env) {
 /* Nhà cung cấp AI. Mỗi bên có khoá riêng nhập trên /admin → Settings → AI (lưu ở KV riêng, KHÔNG nằm trong file sao lưu,
    không bao giờ gửi lại trình duyệt) và model riêng. Bot dùng bên đang chọn (AI_PROVIDER); đổi bên không xoá khoá của bên kia. */
 export const AI_PROVIDERS = {
-  openai: { name: "OpenAI", keyEnv: "OPENAI_API_KEY", store: "secret:openai", modelEnv: "OPENAI_MODEL" },
-  anthropic: { name: "Claude", keyEnv: "ANTHROPIC_API_KEY", store: "secret:anthropic", modelEnv: "ANTHROPIC_MODEL" },
+  openai: { name: "OpenAI", keyEnv: "OPENAI_API_KEY", store: "secret:openai", modelEnv: "OPENAI_MODEL", sideEnv: "OPENAI_SIDE_MODEL" },
+  anthropic: { name: "Claude", keyEnv: "ANTHROPIC_API_KEY", store: "secret:anthropic", modelEnv: "ANTHROPIC_MODEL", sideEnv: "ANTHROPIC_SIDE_MODEL" },
 };
 export const aiProvider = (env) => (cfg(env, "AI_PROVIDER") === "anthropic" ? "anthropic" : "openai");
 export const aiKey = (env, provider = aiProvider(env)) => env[AI_PROVIDERS[provider].keyEnv] || "";
 export const aiModel = (env, provider = aiProvider(env)) => cfg(env, AI_PROVIDERS[provider].modelEnv);
+/** Model cho việc phụ (yêu cầu có side: true, xem ai.js → callAI); chưa chọn thì là model chính */
+export const sideModel = (env, provider = aiProvider(env)) => cfg(env, AI_PROVIDERS[provider].sideEnv) || aiModel(env, provider);
 
 export const keyHint = (k) => (k ? `${k.slice(0, 3)}…${k.slice(-4)}` : "");
 

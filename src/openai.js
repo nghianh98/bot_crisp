@@ -1,16 +1,16 @@
 // @ts-nocheck  (JavaScript thuần: tắt phần kiểm tra kiểu TypeScript của trình sửa code Cloudflare)
 // Gọi OpenAI (Responses API). Một trong hai nhà cung cấp AI của bot, chọn trên /admin → Settings → AI: xem ai.js → callAI.
-import { cfg, effortLevel } from "./config.js";
+import { aiModel, cfg, effortLevel, sideModel } from "./config.js";
 import { recordUsage } from "./usage.js";
 import { UserError, aiError, isTimeout } from "./util.js";
 
 // Mức nghĩ cài trong Settings → giá trị gửi cho OpenAI ("off" = không nghĩ)
 const EFFORT_API = { off: "none", low: "low", medium: "medium", high: "high" };
 
-export async function callOpenAI(env, { instructions, input, schemaName, schema, maxTokens, effort, timeoutMs = 25000 }) {
+export async function callOpenAI(env, { instructions, input, schemaName, schema, maxTokens, effort, timeoutMs = 25000, side = false }) {
   if (!env.OPENAI_API_KEY) throw aiError("OPENAI_API_KEY is missing in Cloudflare", false);
   const body = {
-    model: cfg(env, "OPENAI_MODEL"),
+    model: side ? sideModel(env, "openai") : aiModel(env, "openai"),
     instructions,
     input,
     // Tính cả phần AI nghĩ. Không bao giờ để dưới 4000: thấp hơn thì AI dễ nghĩ hết hạn mức trước khi viết câu trả lời.

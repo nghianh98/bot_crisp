@@ -17,8 +17,8 @@ const EFFORT = [["off", "Off"], ["low", "Low (recommended)"], ["medium", "Medium
 const IMAGES = [["on", "The AI looks at them"], ["off", "Ignore them (the bot only sees the file name)"]];
 // The AI providers the bot can use (config.js → AI_PROVIDERS). Each keeps its own key and model; field = the setting that holds its model.
 const PROVIDERS = {
-  anthropic: { name: "Claude", tag: "by Anthropic", maker: "Anthropic", field: "claudeModel", envVar: "ANTHROPIC_API_KEY", placeholder: "sk-ant-…", keysUrl: "https://platform.claude.com/settings/keys", keysText: "platform.claude.com/settings/keys", modelNote: "Only models that can reply in the structured format the bot needs are listed." },
-  openai: { name: "OpenAI", tag: "GPT models", maker: "OpenAI", field: "model", envVar: "OPENAI_API_KEY", placeholder: "sk-…", keysUrl: "https://platform.openai.com/api-keys", keysText: "platform.openai.com/api-keys", modelNote: "The bot needs one that supports the Responses API with structured output (most GPT models do)." },
+  anthropic: { name: "Claude", tag: "by Anthropic", maker: "Anthropic", field: "claudeModel", sideField: "claudeSideModel", envVar: "ANTHROPIC_API_KEY", placeholder: "sk-ant-…", keysUrl: "https://platform.claude.com/settings/keys", keysText: "platform.claude.com/settings/keys", modelNote: "Only models that can reply in the structured format the bot needs are listed." },
+  openai: { name: "OpenAI", tag: "GPT models", maker: "OpenAI", field: "model", sideField: "sideModel", envVar: "OPENAI_API_KEY", placeholder: "sk-…", keysUrl: "https://platform.openai.com/api-keys", keysText: "platform.openai.com/api-keys", modelNote: "The bot needs one that supports the Responses API with structured output (most GPT models do)." },
 };
 const PROVIDER_IDS = Object.keys(PROVIDERS);
 const setModels = (id, v) => set((s) => ({ models: { ...s.models, [id]: v } }));
@@ -94,6 +94,8 @@ function draftOf(S) {
     aiProvider: pick(PROVIDER_IDS, s.aiProvider),
     model: s.model,
     claudeModel: s.claudeModel,
+    sideModel: s.sideModel || "",
+    claudeSideModel: s.claudeSideModel || "",
     effort: pick(EFFORT.map((e) => e[0]), s.effort),
     customerImages: pick(IMAGES.map((e) => e[0]), s.customerImages),
   };
@@ -154,6 +156,34 @@ function KeyStatus({ id, warn }) {
     <>
       <b style={{ color: "var(--red)" }}>No key yet.</b> The bot can't answer customers with {P.name} until you add one.
     </>
+  );
+}
+
+/** The model for small tasks: "same as the main model", or one from the list once the key's models are loaded (a text box before that) */
+function SideModelBox({ id, value, onChange }) {
+  const { models } = useStore();
+  const M = models[id];
+  const cur = value.trim();
+  if (M?.list?.length) {
+    const ids = M.list.map((m) => m.id);
+    return (
+      <div className="copy" style={{ maxWidth: 460 }}>
+        <select className="in" id={`sm-${id}`} value={cur} onChange={(e) => onChange(e.target.value)}>
+          <option value="">Same as the main model</option>
+          {cur && !ids.includes(cur) ? <option value={cur}>{cur} (not available for this key)</option> : null}
+          {M.list.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+  }
+  return (
+    <div className="copy" style={{ maxWidth: 460 }}>
+      <input className="in" id={`sm-${id}`} value={value} onChange={(e) => onChange(e.target.value)} maxLength={60} spellCheck={false} placeholder="Same as the main model" />
+    </div>
   );
 }
 
@@ -349,6 +379,14 @@ function ProviderCard({ id, d, setD }) {
               <ModelBox id={id} value={d[P.field]} onChange={(v) => setD((cur) => ({ ...cur, [P.field]: v }))} />
             </div>
           </div>
+          <div className="fr">
+            <label htmlFor={`sm-${id}`}>
+              Model for small tasks<small>Picking the help center articles for a question and tagging a resolved chat. These are short and need no thinking, so a small, cheap model does them well. Replies to customers always use the model above.</small>
+            </label>
+            <div>
+              <SideModelBox id={id} value={d[P.sideField]} onChange={(v) => setD((cur) => ({ ...cur, [P.sideField]: v }))} />
+            </div>
+          </div>
         </div>
       ) : null}
     </div>
@@ -482,6 +520,8 @@ export default function Settings() {
       aiProvider: d.aiProvider,
       model: d.model.trim() || s.model, // an emptied model box keeps the saved model
       claudeModel: d.claudeModel.trim() || s.claudeModel,
+      sideModel: d.sideModel.trim(), // empty = the main model does the small tasks too
+      claudeSideModel: d.claudeSideModel.trim(),
       effort: d.effort,
       customerImages: d.customerImages,
     };

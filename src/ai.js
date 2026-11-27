@@ -211,7 +211,8 @@ const QUICKER = { off: "off", low: "off", medium: "low", high: "medium" };
    Nhà cung cấp chọn trên /admin → Settings → AI: OpenAI (openai.js) hoặc Claude (claude.js). Cả hai nhận cùng một yêu cầu
    { instructions, input, schemaName, schema, maxTokens?, effort?, timeoutMs?, cacheChars? } và trả về object JSON theo schema.
    input theo dạng của OpenAI ([{ role, content }], content là chuỗi hoặc [{ input_text }, { input_image }]); claude.js tự đổi.
-   cacheChars: số ký tự đầu của instructions giống nhau giữa các lần gọi. Claude cache phần đó (OpenAI tự cache phần đầu trùng nhau). */
+   cacheChars: số ký tự đầu của instructions giống nhau giữa các lần gọi. Claude cache phần đó (OpenAI tự cache phần đầu trùng nhau).
+   side: true = việc phụ, ngắn và không cần nghĩ (chọn bài help center, gắn tag): chạy bằng model cho việc phụ nếu team đã chọn (config.js → sideModel). */
 export const callAI = (env, req) => (aiProvider(env) === "anthropic" ? callClaude(env, req) : callOpenAI(env, req));
 
 /** Nhà cung cấp AI đang chọn đã có khoá chưa */
@@ -222,8 +223,9 @@ export const listModels = (env, provider, key, { workspace = "" } = {}) => (prov
 
 /* Gọi thử AI thật một lần với đúng nhà cung cấp, model và mức nghĩ của env. Trang Settings gọi trước khi lưu một nhà cung cấp
    hoặc model mới, để lỗi (khoá sai, model không dùng được, thiếu workspace…) hiện ở đó chứ không phải ở khách. Lỗi thì ném ra. */
-export const checkAI = (env) =>
+export const checkAI = (env, { side = false } = {}) =>
   callAI(env, {
+    side,
     instructions: "This is a connection test from the settings page of a support bot. Reply with ok set to true.",
     input: [{ role: "user", content: "ping" }],
     schemaName: "connection_test",
@@ -348,6 +350,7 @@ ${titles.map((t, i) => `${i + 1}. ${t}`).join("\n")}`,
     effort: "off",
     maxTokens: 2000,
     timeoutMs,
+    side: true,
   });
   return {
     question: clip(r.question, 300),
@@ -450,6 +453,7 @@ export async function classify(env, transcript) {
     schema: { type: "object", additionalProperties: false, required: ["category"], properties: { category: { type: "string", enum: tagKeys(env) } } },
     effort: "off", // chọn 1 tag: không cần nghĩ
     maxTokens: 2000,
+    side: true,
   });
   return r.category;
 }

@@ -11,7 +11,7 @@
    - Prompt cache: cache_control đặt ở cuối phần cố định của system prompt (cacheChars), phần đổi theo từng khách nằm sau.
    - Bộ lọc an toàn của model có thể từ chối một yêu cầu (stop_reason "refusal"). Với các model có model dự phòng phía máy chủ,
      gửi fallbacks "default" để API tự chạy lại trên model dự phòng; vẫn bị từ chối thì báo lỗi (bot chuyển khách cho team). */
-import { cfg, effortLevel } from "./config.js";
+import { aiModel, cfg, effortLevel, sideModel } from "./config.js";
 import { recordUsage } from "./usage.js";
 import { UserError, aiError, isTimeout } from "./util.js";
 
@@ -72,8 +72,8 @@ function systemBlocks(text, marks) {
   return blocks;
 }
 
-export function claudeRequest(env, { instructions, cacheChars = 0, input, schema, maxTokens, effort }) {
-  const model = cfg(env, "ANTHROPIC_MODEL");
+export function claudeRequest(env, { instructions, cacheChars = 0, input, schema, maxTokens, effort, side = false }) {
+  const model = side ? sideModel(env, "anthropic") : aiModel(env, "anthropic");
   const marks = cacheMarks(cacheChars, instructions.length);
   const body = {
     model,

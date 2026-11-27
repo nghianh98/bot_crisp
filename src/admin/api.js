@@ -7,7 +7,7 @@ import { unscheduleFollowups } from "../followup.js";
 import { reviewMessage, reviewProblem } from "../config.js";
 import { handoffNote } from "../handoff.js";
 import { cleanCustomer, crisp, isTeamReply } from "../crisp.js";
-import { AI_PROVIDERS, FOLLOWUP_DEFAULT, GUIDANCE_CATS, MAX_CUSTOM_REASONS, MAX_DAYS_OFF, MAX_FIELDS, MAX_RULE_CHARS, MAX_TAGS, MAX_TEST_QUESTIONS, MODE_LABELS, PRIORITY_DEFAULT, PRIORITY_LEVELS, QUEUE, SETTINGS_FIELDS, SETTINGS_VERSION, TRIGGERS, UPSET_DEFAULT, URGENT_DEFAULT, UTC_OFFSETS, WAITING_DEFAULT, aiKey, aiModel, aiProvider, applySettings, cfg, currentMode, effortLevel, keyHint, normEscalation, normFollowup, normQuestions, upgradeSettings, withAiKey, withConfig } from "../config.js";
+import { AI_PROVIDERS, FOLLOWUP_DEFAULT, GUIDANCE_CATS, MAX_CUSTOM_REASONS, MAX_DAYS_OFF, MAX_FIELDS, MAX_RULE_CHARS, MAX_TAGS, MAX_TEST_QUESTIONS, MODE_LABELS, PRIORITY_DEFAULT, PRIORITY_LEVELS, QUEUE, SETTINGS_FIELDS, SETTINGS_VERSION, TRIGGERS, UPSET_DEFAULT, URGENT_DEFAULT, UTC_OFFSETS, WAITING_DEFAULT, aiKey, aiModel, aiProvider, applySettings, sideModel, cfg, currentMode, effortLevel, keyHint, normEscalation, normFollowup, normQuestions, upgradeSettings, withAiKey, withConfig } from "../config.js";
 import { exportQuestions } from "../questions.js";
 import { SYNC, SYNC_DAYS, autoSyncOf, helpOrigin, newSyncJob, normWebUrl, pageKey, rebuildKnowledge, rescheduleSync, selectorError, stepSync, storePage } from "../knowledge.js";
 import { asLog, forgetReplies, knownWebsite, logChange, normMonth, readLog } from "../stats.js";
@@ -267,6 +267,10 @@ export async function apiSettings(env, body, who) {
     } else {
       await checkAI(nextEnv).catch((e) => bad(`${name} didn't answer a test request with the model ${aiModel(nextEnv)}: ${String(e?.message || e).replace(/[.\s]+$/, "")}. Nothing was saved.`));
     }
+  }
+  // Model cho việc phụ vừa đổi (hoặc đổi nhà cung cấp): cũng gọi thử một lần, để model gõ sai không âm thầm làm hỏng bước chọn bài
+  if (aiKey(nextEnv) && sideModel(nextEnv) !== aiModel(nextEnv) && (switched || sideModel(nextEnv) !== sideModel(env))) {
+    await checkAI(nextEnv, { side: true }).catch((e) => bad(`${AI_PROVIDERS[ai].name} didn't answer a test request with the model for small tasks, ${sideModel(nextEnv)}: ${String(e?.message || e).replace(/[.\s]+$/, "")}. Nothing was saved.`));
   }
   if (["HELP_CENTER_URL", "HELP_CENTER_SECTIONS", "HELP_CENTER_PAGES", "HELP_CENTER_SELECTOR"].some((k) => cfg(nextEnv, k) !== cfg(env, k))) {
     const kbCfg = (await getJSON(env, "cfg:kb")) || {};
@@ -808,7 +812,7 @@ export async function apiExport(env) {
    guidance, style, snippets, tags = đúng tên trang */
 export const RESTORE_SECTIONS = {
   product: { label: "Product and knowledge sources", fields: ["product", "productDesc", "helpUrl", "helpSections", "helpPages", "helpSelector", "supportEmail"] },
-  bot: { label: "Bot settings", fields: ["botName", "language", "snippetMode", "mode", "businessHours", "daysOff", "utcOffset", "aiProvider", "model", "claudeModel", "effort"] },
+  bot: { label: "Bot settings", fields: ["botName", "language", "snippetMode", "mode", "businessHours", "daysOff", "utcOffset", "aiProvider", "model", "claudeModel", "sideModel", "claudeSideModel", "effort"] },
   escalation: { label: "Escalation and follow-up", fields: [] },
   guidance: { label: "Guidance", fields: [] },
   style: { label: "Writing style", fields: [] },
