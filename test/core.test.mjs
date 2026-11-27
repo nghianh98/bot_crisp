@@ -12,7 +12,7 @@ import { alreadyNudged, claimDue, processFollowups, scheduleFollowup, unschedule
 import { appendLog, knownWebsite, openGaps, recordStats } from "../src/stats.js";
 import { loadDoc, updateDoc } from "../src/store.js";
 import { buildIndex, loadKnowledge, rank, select, splitArticles } from "../src/retrieval.js";
-import { callAI, generateReply, noImagesNote, normQuestions, notesBlock, replySchema } from "../src/ai.js";
+import { actionRules, callAI, generateReply, noImagesNote, normQuestions, notesBlock, replySchema } from "../src/ai.js";
 import { cacheMarks, callClaude, claudeRequest, listClaudeModels } from "../src/claude.js";
 import { callOpenAI } from "../src/openai.js";
 import { costOf, loadUsage, priceOf, tokensOf, usageSummary } from "../src/usage.js";
@@ -1351,4 +1351,16 @@ test("cache: the help center articles of a conversation stay the same while it i
   // Without a session (the Test the bot box) nothing is remembered
   await ask(switcher, "");
   assert.equal(kv.m.has("kbsel:"), false);
+});
+
+test("ask_info is for the team's list of details; a question to understand the issue is a normal answer", async () => {
+  const fields = [{ id: "collabCode", text: "the store's 4-digit collaborator request code", enabled: true }];
+  const e = await withConfig({ KB: fakeKV({ "cfg:settings": JSON.stringify({ v: 3, escalation: { askInfo: true, fields } }) }) });
+  const line = actionRules(e).split("\n").find((l) => l.startsWith('- "ask_info"'));
+  assert.ok(line.includes("collaborator request code"), "the details the team listed are in the rule");
+  assert.match(line, /only for this list/);
+  assert.match(line, /ask that as a normal "answer"/);
+  // With the list switched off the bot hands off directly, as before
+  const off = await withConfig({ KB: fakeKV({ "cfg:settings": JSON.stringify({ v: 3, escalation: { askInfo: false, fields } }) }) });
+  assert.match(actionRules(off), /Do not use "ask_info": hand off directly/);
 });

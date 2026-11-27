@@ -76,8 +76,11 @@ export function actionRules(env) {
     lines.push('- Never use "ask_info" or "handoff": always keep helping the customer yourself.');
   } else {
     lines.push(`- Hand off to a human only for: ${reasons.join("; ")}. For anything else, keep helping yourself.`);
-    if (askInfo) lines.push(`- "ask_info": the issue needs a human AND key details are missing. Ask in ONE message for what is missing: ${fields.join(", ")}. Only ask for what is not already in the conversation. Use ask_info at most once per conversation.`);
-    else lines.push('- Do not use "ask_info": hand off directly.');
+    if (askInfo) {
+      lines.push(
+        `- "ask_info": the issue needs a human AND key details are missing. Ask in ONE message for everything still missing from this list: ${fields.join(", ")}. Only ask for what is not already in the conversation. Use ask_info at most once per conversation, and only for this list: if you first need to understand what the customer means, ask that as a normal "answer", and use ask_info on a later reply, once it is clear the issue needs a human.`
+      );
+    } else lines.push('- Do not use "ask_info": hand off directly.');
     lines.push(
       `- "handoff": the issue needs a human${askInfo ? ` and you already asked for details${immediate.length ? ` (if the customer ${immediate.join(", or ")}, hand off right away)` : ""}` : ""}. Thank them, confirm what you collected in one line, and say the team will follow up${email ? `; they can also email ${email}` : ""}.`
     );
