@@ -86,7 +86,7 @@ export default function Followup() {
         <div className="form">
           <div className="fr">
             <div className="lb">
-              Send 2 buttons<small>Not sent when the customer is angry or the bot had no answer</small>
+              Send 2 buttons<small>Sent after an answer from your knowledge. Not after a greeting or a question from the bot, an angry customer, or when the bot had no answer</small>
             </div>
             <div>{flip("feedback", "Send feedback buttons")}</div>
           </div>

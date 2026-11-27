@@ -609,7 +609,7 @@ export async function apiTest(env, body) {
     r = { reply: env.__fu.fallbackText, action: "handoff", category: "other", knowledge_gap: false, urgent: false, priority: null, sources: [], failed: e?.message || String(e) };
   }
   const fu = env.__fu;
-  const feedback = r.action === "answer" && !body.handedOff && !r.urgent && !r.knowledge_gap && fu.feedback ? { text: fu.feedbackText, yes: fu.yesLabel, no: fu.noLabel, thanks: fu.thanksText, review: fu.review && !reviewProblem(fu) ? reviewMessage(fu, cfg(env, "PRODUCT_NAME")) : null } : null;
+  const feedback = r.action === "answer" && r.sources?.length > 0 && !body.handedOff && !r.urgent && !r.knowledge_gap && fu.feedback ? { text: fu.feedbackText, yes: fu.yesLabel, no: fu.noLabel, thanks: fu.thanksText, review: fu.review && !reviewProblem(fu) ? reviewMessage(fu, cfg(env, "PRODUCT_NAME")) : null } : null;
   // Đúng note team sẽ thấy trong Crisp khi bot vừa chuyển người (bot.js → handoffNote)
   const teamNote = r.action === "handoff" && !body.handedOff && env.__esc.note ? handoffNote(env, r, msgs.at(-1).content) : null;
   // ai: bên nào và model nào đã viết câu trả lời này (khung Test the bot ghi dưới câu trả lời)

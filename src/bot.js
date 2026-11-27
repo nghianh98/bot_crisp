@@ -203,7 +203,10 @@ export async function respond(env, websiteId, sessionId, { fingerprint, feedback
   const segNow = await getSegments(env, websiteId, sessionId);
 
   if (r.reply) await sendMessage(env, websiteId, sessionId, r.reply);
-  if (r.action === "answer" && !handedOff && !r.urgent && !r.knowledge_gap && env.__fu.feedback) {
+  // Câu trả lời lấy từ kiến thức (có nguồn) mới là câu để hỏi "có giúp được không" và nhắc "làm được chưa".
+  // Câu chào, câu cảm ơn lại, câu hỏi lại cho rõ thì không: hỏi "Did that answer your question?" sau "Hi, how can I help?" là vô nghĩa.
+  const answered = r.action === "answer" && r.sources.length > 0;
+  if (answered && !handedOff && !r.urgent && !r.knowledge_gap && env.__fu.feedback) {
     await sendFeedbackPicker(env, websiteId, sessionId).catch((e) => console.warn("[feedback] Không gửi được nút:", e?.message || e));
   }
 
@@ -259,7 +262,7 @@ export async function respond(env, websiteId, sessionId, { fingerprint, feedback
     qs: r.questions?.length > 1 ? r.questions : undefined, // khách hỏi nhiều câu trong loạt tin: mỗi câu một chủ đề và một cảm xúc (trang Conversations)
     err: r.failed || undefined, // AI hỏng, khách nhận câu dự phòng (trang Conversations hiện nhãn "AI error")
   });
-  if (!handedOff && r.action !== "handoff") await scheduleAfterReply(env, websiteId, sessionId, r.action);
+  if (!handedOff && r.action !== "handoff") await scheduleAfterReply(env, websiteId, sessionId, r.action, { nudge: answered || r.action === "ask_info" });
 }
 
 const skipped = (sessionId, why) => console.log(`[bot] Không trả lời ${sessionId}: ${why}`);

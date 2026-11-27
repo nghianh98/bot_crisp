@@ -37,13 +37,14 @@ export async function unscheduleFollowups(env, sessionIds) {
   return n;
 }
 
-export async function scheduleAfterReply(env, websiteId, sessionId, action) {
+// nudge = false: câu vừa gửi không phải câu để nhắc lại (câu chào, câu hỏi lại cho rõ): bỏ bước nhắc, chỉ hẹn kết thúc ca
+export async function scheduleAfterReply(env, websiteId, sessionId, action, { nudge = true } = {}) {
   const fu = env.__fu;
   const now = Date.now();
   const kind = action === "ask_info" ? "info" : "answer";
   const nudgeOn = kind === "info" ? fu.infoNudge : fu.nudge;
   const nudgeMin = kind === "info" ? fu.infoNudgeMin : fu.nudgeMin;
-  if (nudgeOn) return scheduleFollowup(env, sessionId, { w: websiteId, step: "nudge", kind, from: now, due: now + nudgeMin * 60000 });
+  if (nudgeOn && nudge) return scheduleFollowup(env, sessionId, { w: websiteId, step: "nudge", kind, from: now, due: now + nudgeMin * 60000 });
   if (fu.close) return scheduleFollowup(env, sessionId, { w: websiteId, step: "close", kind, from: now, due: now + fu.closeHours * 3600000 });
 }
 
