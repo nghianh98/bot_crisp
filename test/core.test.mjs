@@ -12,7 +12,7 @@ import { alreadyNudged, claimDue, processFollowups, scheduleFollowup, unschedule
 import { appendLog, knownWebsite, openGaps, recordStats } from "../src/stats.js";
 import { loadDoc, updateDoc } from "../src/store.js";
 import { buildIndex, loadKnowledge, rank, select, splitArticles } from "../src/retrieval.js";
-import { callAI, generateReply, normQuestions, notesBlock, replySchema } from "../src/ai.js";
+import { callAI, generateReply, noImagesNote, normQuestions, notesBlock, replySchema } from "../src/ai.js";
 import { callClaude, claudeRequest, listClaudeModels } from "../src/claude.js";
 import { UserError } from "../src/util.js";
 import { BUDGET, contactRows, emailBody, exportQuestions, hideCodes, isSkipped, skipList } from "../src/questions.js";
@@ -1085,4 +1085,14 @@ test("export questions: an email keeps what the customer wrote, not the signatur
   const t = 1_800_000_000_000;
   const rows = contactRows(e, { session_id: "s", meta: {} }, [{ ...msg("user", signed, t), origin: "email" }, { ...msg("user", "Please proceed.\n\nBest regards,\nRobin", t + 13 * HOUR), origin: "chat" }], t - HOUR, t + 20 * HOUR);
   assert.deepEqual(rows.map((r) => [r.origin, r.q]), [["email", "Thank you our collab code is ••••."], ["chat", "Please proceed.\n\nBest regards,\nRobin"]]);
+});
+
+test("images: with no image in the chat the AI is told whether it can view images, so it doesn't make up a reason", () => {
+  const on = noImagesNote({ BOT_NAME: "Bot" });
+  assert.match(on, /You can view images/);
+  assert.match(on, /no image came through/);
+  assert.match(on, /Never say you can't view images/);
+  const off = noImagesNote({ BOT_NAME: "Bot", CUSTOMER_IMAGES: "off" });
+  assert.match(off, /You cannot view images/);
+  assert.doesNotMatch(off, /You can view images/);
 });
