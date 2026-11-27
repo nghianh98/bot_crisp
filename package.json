@@ -10,7 +10,7 @@
     "dev:ui": "vite --config vite.config.mjs",
     "start": "wrangler dev",
     "check": "npm test && wrangler deploy --dry-run --outdir dist",
-    "test": "node --test",
+    "test": "node --test \"test/*.test.mjs\"",
     "logs": "wrangler tail",
     "versions": "wrangler versions list",
     "format": "prettier --write src test admin-ui/src"
