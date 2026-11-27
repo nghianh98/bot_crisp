@@ -411,9 +411,9 @@ test("review ask: a customer who types that it works is asked like one who taps 
   const Q = "how do i add a language";
 
   // Answered, then "thanks, it works!": the review message goes out instead of the AI's "you're welcome"
-  let w = await chat(on, async (w) => {
-    await w.user(Q);
-    await w.user("thanks, it works!");
+  let w = await chat(on, async (c) => {
+    await c.user(Q);
+    await c.user("thanks, it works!");
   });
   assert.equal(asks(w), 1);
   assert.equal(sent(w, "SMALLTALK"), false);
@@ -422,71 +422,71 @@ test("review ask: a customer who types that it works is asked like one who taps 
   assert.equal(JSON.parse(w.KB.m.get(month)).out.s1, "confirmed");
 
   // Saying it again, or tapping Helpful afterwards, does not ask a second time
-  w = await chat(on, async (w) => {
-    await w.user(Q);
-    await w.user("it works");
-    await w.user("really, it works");
-    await w.click("yes");
+  w = await chat(on, async (c) => {
+    await c.user(Q);
+    await c.user("it works");
+    await c.user("really, it works");
+    await c.click("yes");
   });
   assert.equal(asks(w), 1);
   assert.equal(sent(w, "SMALLTALK"), true);
 
   // No real answer in the chat yet (a greeting, then "it works"): no ask
-  w = await chat(on, async (w) => {
-    await w.user("hi");
-    await w.user("it works");
+  w = await chat(on, async (c) => {
+    await c.user("hi");
+    await c.user("it works");
   });
   assert.equal(asks(w), 0);
 
   // Not a clean chat: the customer tapped Not helpful earlier, the bot had no answer, or it was handed off
-  w = await chat(on, async (w) => {
-    await w.user(Q);
-    await w.click("no");
-    await w.user(Q);
-    await w.user("ok now it works");
+  w = await chat(on, async (c) => {
+    await c.user(Q);
+    await c.click("no");
+    await c.user(Q);
+    await c.user("ok now it works");
   });
   assert.equal(asks(w), 0);
-  w = await chat(on, async (w) => {
-    await w.user("i want a refund");
-    await w.user("it works");
+  w = await chat(on, async (c) => {
+    await c.user("i want a refund");
+    await c.user("it works");
   });
   assert.equal(asks(w), 0);
   // Someone on the team is in the chat: the bot stays silent
-  w = await chat(on, async (w) => {
-    await w.user(Q);
-    await w.operator("Hi");
-    await w.user("it works");
+  w = await chat(on, async (c) => {
+    await c.user(Q);
+    await c.operator("Hi");
+    await c.user("it works");
   });
   assert.equal(asks(w), 0);
 
   // Solved, but the AI read the whole chat and found it not a good moment (the customer struggled): no ask, the normal reply goes out
-  w = await chat(on, async (w) => {
-    await w.user(Q);
-    await w.user("it works, finally");
+  w = await chat(on, async (c) => {
+    await c.user(Q);
+    await c.user("it works, finally");
   });
   assert.equal(asks(w), 0);
   assert.equal(sent(w, "SMALLTALK"), true);
 
   // Tapping Helpful: the AI reads the whole chat first. It says no → only the thank-you; it says yes → the review ask
-  w = await chat(on, async (w) => {
-    w.judgeNo = true;
-    await w.user(Q);
-    await w.click("yes");
+  w = await chat(on, async (c) => {
+    c.judgeNo = true;
+    await c.user(Q);
+    await c.click("yes");
   });
   assert.equal(w.judged, 1);
   assert.equal(asks(w), 0);
   assert.equal(sent(w, w.cfg.__fu.thanksText), true);
-  w = await chat(on, async (w) => {
-    await w.user(Q);
-    await w.click("yes");
+  w = await chat(on, async (c) => {
+    await c.user(Q);
+    await c.click("yes");
   });
   assert.equal(w.judged, 1);
   assert.equal(asks(w), 1);
 
   // Review ask switched off: the AI's own reply is sent, and the chat still counts as confirmed
-  w = await chat({}, async (w) => {
-    await w.user(Q);
-    await w.user("it works");
+  w = await chat({}, async (c) => {
+    await c.user(Q);
+    await c.user("it works");
   });
   assert.equal(asks(w), 0);
   assert.equal(sent(w, "SMALLTALK"), true);

@@ -429,7 +429,7 @@ export function filesOf(msg) {
   };
   if (msg.type === "file" || msg.type === "animation") add(msg.content);
   const c = msg.content;
-  for (const list of [msg.attachments, c && typeof c === "object" ? c.attachments : null]) if (Array.isArray(list)) list.forEach(add);
+  for (const files of [msg.attachments, c && typeof c === "object" ? c.attachments : null]) if (Array.isArray(files)) files.forEach(add);
   return out;
 }
 
