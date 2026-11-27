@@ -46,9 +46,18 @@ export async function callOpenAI(env, { instructions, input, schemaName, schema,
   if (!res.ok) throw aiError(`OpenAI ${res.status}: ${data?.error?.message || "unknown error"}`, res.status >= 500 || res.status === 429 || res.status === 408);
   const text =
     (typeof data.output_text === "string" && data.output_text) ||
-    (data.output || []).filter((o) => o.type === "message").flatMap((o) => o.content || []).filter((c) => c.type === "output_text").map((c) => c.text).join("");
+    (data.output || [])
+      .filter((o) => o.type === "message")
+      .flatMap((o) => o.content || [])
+      .filter((c) => c.type === "output_text")
+      .map((c) => c.text)
+      .join("");
   // status "incomplete": AI dùng hết hạn mức đầu ra, thường là khi còn đang nghĩ, chưa viết câu trả lời
-  if (data.status === "incomplete" || !text) throw aiError(data.status === "incomplete" ? "the AI used up its output limit while thinking" : `OpenAI returned no text (status: ${data.status || "?"})`, true);
+  if (data.status === "incomplete" || !text)
+    throw aiError(
+      data.status === "incomplete" ? "the AI used up its output limit while thinking" : `OpenAI returned no text (status: ${data.status || "?"})`,
+      true
+    );
   try {
     return JSON.parse(text);
   } catch {
@@ -67,7 +76,8 @@ export async function listOpenAIModels(env, key) {
     throw Object.assign(new UserError(`Couldn't reach OpenAI (${e?.message || e})`), { status: 0 });
   }
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401) throw Object.assign(new UserError("OpenAI didn't accept this key. Check that you copied the whole key and that it hasn't been deleted."), { status: 401 });
+  if (res.status === 401)
+    throw Object.assign(new UserError("OpenAI didn't accept this key. Check that you copied the whole key and that it hasn't been deleted."), { status: 401 });
   if (!res.ok) throw Object.assign(new UserError(`OpenAI ${res.status}: ${data?.error?.message || "unknown error"}`), { status: res.status });
   return (data.data || [])
     .filter((m) => typeof m?.id === "string" && !NOT_CHAT.test(m.id))

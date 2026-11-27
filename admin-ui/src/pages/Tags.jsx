@@ -22,7 +22,10 @@ function TagDialog({ tagKey }) {
   });
   const up = (k) => (e) => setT({ ...t, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
   const save = async () => {
-    await saveTags({ op: "save", item: { key: tagKey || t.key, label: t.label, desc: t.desc, enabled: t.enabled } }, "Tag saved. The bot uses it from the next conversation.");
+    await saveTags(
+      { op: "save", item: { key: tagKey || t.key, label: t.label, desc: t.desc, enabled: t.enabled } },
+      "Tag saved. The bot uses it from the next conversation."
+    );
     closeModal();
   };
   return (
@@ -62,7 +65,15 @@ function TagDialog({ tagKey }) {
       <label className="fl" htmlFor="td">
         Use when
       </label>
-      <textarea className="in" id="td" rows={4} maxLength={400} value={t.desc} onChange={up("desc")} placeholder="Describe when a conversation belongs to this tag, with example questions if you like. The AI reads this to pick the tag." />
+      <textarea
+        className="in"
+        id="td"
+        rows={4}
+        maxLength={400}
+        value={t.desc}
+        onChange={up("desc")}
+        placeholder="Describe when a conversation belongs to this tag, with example questions if you like. The AI reads this to pick the tag."
+      />
       <label className="chk">
         <input type="checkbox" id="te" checked={t.enabled} onChange={up("enabled")} disabled={tagKey === "other"} /> The bot uses this tag
       </label>
@@ -87,7 +98,14 @@ export default function Tags() {
   const T = S.tags;
   const [d, setD] = useState(() => draftOf(T)); // "How tagging works", until Save
   const [typed, setTyped] = useState(false);
-  const head = <Header title="Tags" desc={'The bot adds one tag to each conversation in Crisp so you can report by topic. The AI reads "Use when" to pick a tag, so the clearer it is, the more accurate the tags.'} />;
+  const head = (
+    <Header
+      title="Tags"
+      desc={
+        'The bot adds one tag to each conversation in Crisp so you can report by topic. The AI reads "Use when" to pick a tag, so the clearer it is, the more accurate the tags.'
+      }
+    />
+  );
   if (!done) {
     return (
       <>
@@ -164,8 +182,16 @@ export default function Tags() {
           <div className="fr">
             <div className="lb">When to tag</div>
             <div className="radios">
-              {timing("first", "On the bot's first reply", "The team sees the tag as soon as they pick up the chat. Conversations the team handles alone are tagged when resolved.")}
-              {timing("resolve", "When the conversation is resolved", "The AI reads the whole conversation before choosing, so it's more accurate, but there's no tag while the chat is live.")}
+              {timing(
+                "first",
+                "On the bot's first reply",
+                "The team sees the tag as soon as they pick up the chat. Conversations the team handles alone are tagged when resolved."
+              )}
+              {timing(
+                "resolve",
+                "When the conversation is resolved",
+                "The AI reads the whole conversation before choosing, so it's more accurate, but there's no tag while the chat is live."
+              )}
             </div>
           </div>
           <div className="fr">
@@ -199,7 +225,14 @@ export default function Tags() {
                   <label className="fl" htmlFor={id} style={{ marginTop: 0 }}>
                     {label}
                   </label>
-                  <input className="in" id={id} value={d.segments[k]} onChange={(e) => setD({ ...d, segments: { ...d.segments, [k]: e.target.value } })} maxLength={40} style={{ marginBottom: 12 }} />
+                  <input
+                    className="in"
+                    id={id}
+                    value={d.segments[k]}
+                    onChange={(e) => setD({ ...d, segments: { ...d.segments, [k]: e.target.value } })}
+                    maxLength={40}
+                    style={{ marginBottom: 12 }}
+                  />
                 </Fragment>
               ))}
             </div>

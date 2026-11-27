@@ -15,9 +15,16 @@ export const BRIEF_SCHEMA = {
   properties: {
     reason: { type: "string", description: "Why a human is needed, in a few words" },
     summary: { type: "string", description: "One sentence: what the customer needs" },
-    impact: { type: "string", description: "Who or what is affected and how badly: blocked or inconvenienced, their own customers affected or not, since when" },
+    impact: {
+      type: "string",
+      description: "Who or what is affected and how badly: blocked or inconvenienced, their own customers affected or not, since when",
+    },
     details: { type: "array", items: { type: "string" }, description: "Facts the customer gave, one per item" },
-    repro: { type: "array", items: { type: "string" }, description: "For bugs only: numbered steps to see the problem, with exact pages, buttons and error text" },
+    repro: {
+      type: "array",
+      items: { type: "string" },
+      description: "For bugs only: numbered steps to see the problem, with exact pages, buttons and error text",
+    },
     tried: { type: "array", items: { type: "string" }, description: "What the customer already tried and what the bot already told them" },
     missing: { type: "array", items: { type: "string" }, description: "What the team still needs to ask the customer" },
     next_step: { type: "string", description: "The first thing the team should do" },
@@ -39,11 +46,26 @@ ${env.__esc.noteExtra ? `\n  From the team, about this note: ${env.__esc.noteExt
   For any other action, leave every field empty ("" and []).`;
 
 const line = (v, n = 300) => clip(v, n);
-const items = (v, n = 8) => (Array.isArray(v) ? v.map((x) => line(x, 240)).filter(Boolean).slice(0, n) : []);
+const items = (v, n = 8) =>
+  Array.isArray(v)
+    ? v
+        .map((x) => line(x, 240))
+        .filter(Boolean)
+        .slice(0, n)
+    : [];
 
 export function cleanBrief(b) {
   b = b && typeof b === "object" ? b : {};
-  const out = { reason: line(b.reason, 160), summary: line(b.summary), impact: line(b.impact), details: items(b.details), repro: items(b.repro), tried: items(b.tried), missing: items(b.missing), next_step: line(b.next_step) };
+  const out = {
+    reason: line(b.reason, 160),
+    summary: line(b.summary),
+    impact: line(b.impact),
+    details: items(b.details),
+    repro: items(b.repro),
+    tried: items(b.tried),
+    missing: items(b.missing),
+    next_step: line(b.next_step),
+  };
   return out.summary || out.reason || out.next_step || out.details.length ? out : null;
 }
 
@@ -52,7 +74,9 @@ const tagLabel = (env, key) => env.__tags.items.find((t) => t.key === key)?.labe
 // Nội dung note (chữ thường + xuống dòng: note trong Crisp không hiện markdown).
 // r = kết quả generateReply. question = tin nhắn cuối của khách (dùng khi AI hỏng, không có tóm tắt).
 export function handoffNote(env, r, question = "") {
-  const head = ["🤖 Handoff note", r.priority || "", r.category && r.category !== "other" ? tagLabel(env, r.category) : "", r.urgent ? "angry customer" : ""].filter(Boolean).join(" · ");
+  const head = ["🤖 Handoff note", r.priority || "", r.category && r.category !== "other" ? tagLabel(env, r.category) : "", r.urgent ? "angry customer" : ""]
+    .filter(Boolean)
+    .join(" · ");
   const out = [head];
   const b = r.failed ? null : cleanBrief(r.handoff_brief);
   if (!b) {

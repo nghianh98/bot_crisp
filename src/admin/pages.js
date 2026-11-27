@@ -52,7 +52,8 @@ export async function statusPage(env, url) {
   // Giờ làm việc theo đúng tình hình lúc này: kèm múi giờ, các ngày nghỉ sắp tới và team đang làm hay nghỉ (như trang Overview)
   const offset = Number(cfg(env, "UTC_OFFSET_HOURS")) || 0;
   const tz = tzLabel(offset);
-  const dayLabel = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
+  const dayLabel = (d) =>
+    new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
   const offs = (parseDaysOff(cfg(env, "DAYS_OFF")) || []).filter((d) => d >= localNow(env).date);
   const team = teamStatus(env);
   const builtAt = Date.parse(meta.builtAt);

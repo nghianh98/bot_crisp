@@ -44,7 +44,9 @@ export function skipList(text) {
 
 export function isSkipped(skip, chat) {
   if (skip.sessions.has(String(chat.session_id || "").toLowerCase())) return true;
-  const email = String(chat.meta?.email || "").trim().toLowerCase();
+  const email = String(chat.meta?.email || "")
+    .trim()
+    .toLowerCase();
   return !!email && (skip.emails.has(email) || skip.domains.has(email.slice(email.lastIndexOf("@"))));
 }
 
@@ -64,7 +66,9 @@ const EMAIL_CUT = [
 /** Nội dung khách viết trong một email: cắt từ chữ ký / điều khoản / thư cũ trở đi, bỏ các dòng trích lại (">"). Không bao giờ trả về rỗng. */
 export function emailBody(text) {
   const kept = [];
-  for (const line of String(text || "").replace(/\r\n?/g, "\n").split("\n")) {
+  for (const line of String(text || "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")) {
     const l = line.trim();
     if (kept.length && EMAIL_CUT.some((re) => re.test(l))) break; // dòng đầu tiên luôn được giữ
     if (!l.startsWith(">")) kept.push(line);
@@ -105,9 +109,20 @@ export function contactRows(env, chat, messages, from, to) {
       if (!text) continue;
       if (!cur) {
         if (x.timestamp < from || x.timestamp > to) continue; // lần liên hệ bắt đầu ngoài khoảng đang xuất
-        cur = { t: x.timestamp, origin: x.origin || chat.meta?.origin || "", q: [text], more: [], waiting: true, sameTurn: false, bot: false, team: false, resolved: false };
+        cur = {
+          t: x.timestamp,
+          origin: x.origin || chat.meta?.origin || "",
+          q: [text],
+          more: [],
+          waiting: true,
+          sameTurn: false,
+          bot: false,
+          team: false,
+          resolved: false,
+        };
         found.push(cur);
-      } else if (cur.waiting) cur.q.push(text); // chưa ai trả lời: vẫn là câu hỏi mở đầu
+      } else if (cur.waiting)
+        cur.q.push(text); // chưa ai trả lời: vẫn là câu hỏi mở đầu
       else if (cur.sameTurn) cur.more[cur.more.length - 1] += `\n${text}`;
       else {
         cur.more.push(text);
@@ -236,7 +251,8 @@ export async function exportQuestions(env, body, who) {
       rows.push(...contactRows(env, chat, msgs, from, to));
     }
     if (done || i < chats.length) break; // i < chats.length: hết lượt request của lần gọi này, lần sau làm tiếp từ hội thoại thứ i
-    if (chats.length < PER_PAGE) done = true; // trang cuối
+    if (chats.length < PER_PAGE)
+      done = true; // trang cuối
     else {
       page++;
       i = 0;

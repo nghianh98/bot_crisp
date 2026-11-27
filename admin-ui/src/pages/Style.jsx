@@ -56,11 +56,26 @@ function ExampleDialog({ id }) {
       <label className="fl" htmlFor="exs">
         Situation <span className="muted">(when this reply fits; helps the bot pick it)</span>
       </label>
-      <input className="in" id="exs" value={e.situation} onChange={up("situation")} maxLength={160} placeholder="For example: Customer asks if they can use the free plan" />
+      <input
+        className="in"
+        id="exs"
+        value={e.situation}
+        onChange={up("situation")}
+        maxLength={160}
+        placeholder="For example: Customer asks if they can use the free plan"
+      />
       <label className="fl" htmlFor="ext">
         The reply your team sent
       </label>
-      <textarea className="in" id="ext" rows={10} maxLength={3000} value={e.text} onChange={up("text")} placeholder="Paste the whole reply, as the customer saw it." />
+      <textarea
+        className="in"
+        id="ext"
+        rows={10}
+        maxLength={3000}
+        value={e.text}
+        onChange={up("text")}
+        placeholder="Paste the whole reply, as the customer saw it."
+      />
       <label className="chk">
         <input type="checkbox" id="exe" checked={e.enabled} onChange={up("enabled")} /> The bot learns from this reply
       </label>
@@ -86,7 +101,10 @@ function ImportDialog() {
     if (!sheets.length) return toast("That file has no rows", { err: true });
     // Start on the sheet that looks most like saved replies: the most rows with real text in the reply column
     const score = (s) => toItems(s.rows, guessColumns(s.rows)).filter((x) => x.on).length;
-    pickSheet(sheets, sheets.reduce((best, s, i) => (score(s) > score(sheets[best]) ? i : best), 0));
+    pickSheet(
+      sheets,
+      sheets.reduce((best, s, i) => (score(s) > score(sheets[best]) ? i : best), 0)
+    );
   };
   const readFile = async (ev) => {
     const f = ev.target.files?.[0];
@@ -148,12 +166,26 @@ function ImportDialog() {
       }
     >
       <p className="hint" style={{ margin: "0 0 12px" }}>
-        Choose an Excel (.xlsx) or CSV file with your team's saved replies: one reply per row, ideally with columns like <b>Group</b>, <b>Situation</b> and <b>Reply</b> (Nhóm, Tình huống, Nội dung also work). You pick the rows before anything is saved.
+        Choose an Excel (.xlsx) or CSV file with your team's saved replies: one reply per row, ideally with columns like <b>Group</b>, <b>Situation</b> and{" "}
+        <b>Reply</b> (Nhóm, Tình huống, Nội dung also work). You pick the rows before anything is saved.
       </p>
-      <input type="file" id="exf" accept=".xlsx,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" onChange={readFile} />
+      <input
+        type="file"
+        id="exf"
+        accept=".xlsx,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+        onChange={readFile}
+      />
       <details style={{ marginTop: 12 }}>
         <summary>Or paste cells copied from Excel or Google Sheets</summary>
-        <textarea className="in" id="expaste" rows={5} style={{ marginTop: 8 }} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="Select the cells (with the header row), copy, paste here" />
+        <textarea
+          className="in"
+          id="expaste"
+          rows={5}
+          style={{ marginTop: 8 }}
+          value={pasted}
+          onChange={(e) => setPasted(e.target.value)}
+          placeholder="Select the cells (with the header row), copy, paste here"
+        />
         <div className="toolbar" style={{ marginTop: 8 }}>
           <button type="button" className="btn sm" onClick={readPasted}>
             Read pasted cells
@@ -251,7 +283,15 @@ export default function Style() {
   const groups = [...new Set(list.map((e) => e.group || ""))];
 
   const resetRules = async () => {
-    if (!(await confirmBox("Restore the default rules?", "Your writing rules will be replaced with the default ones the bot used before this page existed.", "Restore", false))) return;
+    if (
+      !(await confirmBox(
+        "Restore the default rules?",
+        "Your writing rules will be replaced with the default ones the bot used before this page existed.",
+        "Restore",
+        false
+      ))
+    )
+      return;
     await saveSettings({ rules: null }, "Default writing rules restored");
   };
   const toggle = async (e) => {
@@ -267,7 +307,14 @@ export default function Style() {
   };
   const delAll = async () => {
     const ids = st.examples.map((e) => e.id);
-    if (!(await confirmBox("Delete all example replies?", `All ${ids.length} example replies will be deleted. Download a backup in Settings first if you may need them again.`, "Delete all"))) return;
+    if (
+      !(await confirmBox(
+        "Delete all example replies?",
+        `All ${ids.length} example replies will be deleted. Download a backup in Settings first if you may need them again.`,
+        "Delete all"
+      ))
+    )
+      return;
     const r = await api("/api/style", { op: "delete", ids });
     setS({ style: r.style });
     setUI({ exq: "" });
@@ -297,16 +344,30 @@ export default function Style() {
 
   return (
     <>
-      <Header title="Writing style" desc="How the bot writes, in your own words: the rules for every reply, how it introduces itself, and real replies from your team." />
+      <Header
+        title="Writing style"
+        desc="How the bot writes, in your own words: the rules for every reply, how it introduces itself, and real replies from your team."
+      />
       <section className="sec">
         <div className="sec-h">
           <h2>Writing rules</h2>
           {isDefault ? <span className="chip">Default rules</span> : null}
         </div>
         <p className="hint">
-          Write how every reply should look, one rule per line: length, how to open and close, whether to sign off with a name, how to show steps and links. You can add an example reply at the end. Snippets that are sent exactly as written (see Knowledge) don't follow these rules. The chat can't show bold or bullet symbols, so the bot always writes plain text.
+          Write how every reply should look, one rule per line: length, how to open and close, whether to sign off with a name, how to show steps and links. You
+          can add an example reply at the end. Snippets that are sent exactly as written (see Knowledge) don't follow these rules. The chat can't show bold or
+          bullet symbols, so the bot always writes plain text.
         </p>
-        <AutoText id="stRules" minRows={8} maxHeight={760} maxLength={M.maxRulesChars} spellCheck={false} value={rules} onChange={(e) => setRules(e.target.value)} placeholder="Leave empty to give the bot no writing rules" />
+        <AutoText
+          id="stRules"
+          minRows={8}
+          maxHeight={760}
+          maxLength={M.maxRulesChars}
+          spellCheck={false}
+          value={rules}
+          onChange={(e) => setRules(e.target.value)}
+          placeholder="Leave empty to give the bot no writing rules"
+        />
         <div className="toolbar">
           <Btn className="btn pri" onClick={() => saveSettings({ rules }, rules.trim() ? "Writing rules saved" : "Writing rules removed")}>
             Save rules
@@ -323,7 +384,10 @@ export default function Style() {
       </section>
       <section className="sec">
         <h2>How the bot introduces itself</h2>
-        <p className="hint">Used once, in the bot's first reply of a conversation. If a customer asks whether they're talking to a bot, it still says it's an AI assistant. Leave empty to skip the introduction.</p>
+        <p className="hint">
+          Used once, in the bot's first reply of a conversation. If a customer asks whether they're talking to a bot, it still says it's an AI assistant. Leave
+          empty to skip the introduction.
+        </p>
         <div className="form">
           <div className="fr">
             <label htmlFor="stIntro">Introduce as</label>
@@ -360,11 +424,21 @@ export default function Style() {
           </div>
         </div>
         <p className="hint">
-          Paste replies your team actually sent. For each customer message the bot picks the {n(6)} closest ones and writes in the same voice, following your writing rules above. They teach the <b>voice only</b>: facts, prices, links and promises still come from snippets and the help center, never from these. {plural(on, "reply", "replies")} in use, up to {n(M.maxExamples)}.
+          Paste replies your team actually sent. For each customer message the bot picks the {n(6)} closest ones and writes in the same voice, following your
+          writing rules above. They teach the <b>voice only</b>: facts, prices, links and promises still come from snippets and the help center, never from
+          these. {plural(on, "reply", "replies")} in use, up to {n(M.maxExamples)}.
         </p>
         {st.examples.length ? (
           <div className="toolbar" style={{ margin: "0 0 12px" }}>
-            <input className="in search" type="search" id="exq" placeholder="Search" value={q} onChange={(e) => setUI({ exq: e.target.value })} aria-label="Search example replies" />
+            <input
+              className="in search"
+              type="search"
+              id="exq"
+              placeholder="Search"
+              value={q}
+              onChange={(e) => setUI({ exq: e.target.value })}
+              aria-label="Search example replies"
+            />
             <button type="button" className="btn ghost sm danger" onClick={act(delAll)}>
               Delete all
             </button>

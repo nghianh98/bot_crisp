@@ -59,7 +59,15 @@ function SnippetDialog({ id }) {
       <label className="fl" htmlFor="sa">
         Answer
       </label>
-      <textarea className="in" id="sa" rows={8} maxLength={2000} value={x.a} onChange={up("a")} placeholder="Write the facts the answer needs. The bot rewords it in its usual reply format." />
+      <textarea
+        className="in"
+        id="sa"
+        rows={8}
+        maxLength={2000}
+        value={x.a}
+        onChange={up("a")}
+        placeholder="Write the facts the answer needs. The bot rewords it in its usual reply format."
+      />
       <p className="meta">
         <span id="sc">{x.a.length}</span>/2000 characters. English or Vietnamese both work.
       </p>
@@ -70,7 +78,8 @@ function SnippetDialog({ id }) {
         <p className="meta">All snippets are sent exactly as written (see "How the bot uses snippets" above the list).</p>
       ) : (
         <label className="chk">
-          <input type="checkbox" id="sx" checked={x.exact} onChange={up("exact")} /> Always send this answer exactly as written <span className="muted">(for approved wording, like a policy)</span>
+          <input type="checkbox" id="sx" checked={x.exact} onChange={up("exact")} /> Always send this answer exactly as written{" "}
+          <span className="muted">(for approved wording, like a policy)</span>
         </label>
       )}
     </Modal>
@@ -83,12 +92,21 @@ export function openSnippet(id) {
 
 /* --------------------------- Improve this answer --------------------------- */
 
-const STOP = new Set("the and for you your can how what why does with this that are not have from when where which will about there their into store app".split(" "));
+const STOP = new Set(
+  "the and for you your can how what why does with this that are not have from when where which will about there their into store app".split(" ")
+);
 
 // Snippets closest to the question: sources the bot used first, then snippets sharing the most words
 function related(S, q, sources = []) {
-  const used = sources.map((s) => srcInfo(s, S)).filter((x) => x?.kind === "snippet").map((x) => x.id);
-  const toks = new Set(words(q).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w)));
+  const used = sources
+    .map((s) => srcInfo(s, S))
+    .filter((x) => x?.kind === "snippet")
+    .map((x) => x.id);
+  const toks = new Set(
+    words(q)
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 2 && !STOP.has(w))
+  );
   const score = (s) => {
     const w = new Set(words(`${s.q} ${s.a}`).split(/[^a-z0-9]+/));
     let k = 0;
@@ -143,7 +161,15 @@ function ImproveDialog({ q, a, sources, fix }) {
       <label className="fl" htmlFor="sa">
         Answer
       </label>
-      <textarea className="in" id="sa" rows={6} maxLength={2000} value={x.a} onChange={(e) => setX({ ...x, a: e.target.value })} placeholder="Write the facts the answer needs." />
+      <textarea
+        className="in"
+        id="sa"
+        rows={6}
+        maxLength={2000}
+        value={x.a}
+        onChange={(e) => setX({ ...x, a: e.target.value })}
+        placeholder="Write the facts the answer needs."
+      />
       <label className="chk">
         <input type="checkbox" id="se" checked={x.enabled} onChange={(e) => setX({ ...x, enabled: e.target.checked })} /> Turn on now
       </label>

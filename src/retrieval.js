@@ -54,7 +54,8 @@ export function rank(index, query) {
   const q = [...new Set(terms(query))];
   if (!q.length || !docs.length) return scores;
   const avg = docs.reduce((n, d) => n + d.len, 0) / docs.length || 1;
-  const k1 = 1.4, b = 0.6;
+  const k1 = 1.4,
+    b = 0.6;
   for (const w of q) {
     const has = docs.map((d) => (Object.hasOwn(d.tf, w) ? d.tf[w] : 0));
     const df = has.filter(Boolean).length;
@@ -71,7 +72,10 @@ export function rank(index, query) {
 export function select(index, { query = "", picked = [], budget = 80000, max = 14 } = {}) {
   const docs = index.docs;
   const scores = rank(index, query);
-  const byScore = docs.map((_, i) => i).filter((i) => scores[i] > 0).sort((a, b) => scores[b] - scores[a] || a - b);
+  const byScore = docs
+    .map((_, i) => i)
+    .filter((i) => scores[i] > 0)
+    .sort((a, b) => scores[b] - scores[a] || a - b);
   const order = [...new Set([...picked.filter((i) => Number.isInteger(i) && i >= 0 && i < docs.length), ...byScore])];
   // Không bài nào khớp (vd khách viết bằng chữ không phải Latin và không có bước làm rõ câu hỏi): lấy theo thứ tự gốc
   const fallback = order.length ? [] : docs.map((_, i) => i);
@@ -117,7 +121,11 @@ export async function loadKnowledge(env, history, refine = null, { keep = null }
     index = buildIndex(local);
   } else if (index.chars <= full) return all();
 
-  const recent = (history || []).filter((h) => h.role === "user").slice(-3).map((h) => h.content).join(" ");
+  const recent = (history || [])
+    .filter((h) => h.role === "user")
+    .slice(-3)
+    .map((h) => h.content)
+    .join(" ");
   let query = recent;
   let picked = [];
   let question = null;
@@ -158,6 +166,12 @@ export async function loadKnowledge(env, history, refine = null, { keep = null }
     text: baseDocs.map((x) => x.text).join("\n\n"),
     more: moreDocs.map((x) => x.text).join("\n\n"),
     extra: otherArticlesNote(sel.next.filter((i) => !shown.has(i)).map((i) => index.docs[i])),
-    info: { used: loaded.length, total: index.docs.length, question, titles: loaded.map((x) => index.docs[x.i].t), ids: local ? undefined : baseDocs.map((x) => index.docs[x.i].id) },
+    info: {
+      used: loaded.length,
+      total: index.docs.length,
+      question,
+      titles: loaded.map((x) => index.docs[x.i].t),
+      ids: local ? undefined : baseDocs.map((x) => index.docs[x.i].id),
+    },
   };
 }

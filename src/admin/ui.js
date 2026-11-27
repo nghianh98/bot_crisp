@@ -19,7 +19,8 @@ const PAGE_HEADERS = {
 
 // Thiếu file giao diện: chưa build trước khi deploy, hoặc đang chạy ở khung Preview của dashboard Cloudflare
 // (khung đó chạy code Worker nhưng không có binding ASSETS).
-const NOT_BUILT = "The admin page files aren't available here. Deploy with `npm run deploy` (it builds them first). The preview inside the Cloudflare dashboard can't show the admin.";
+const NOT_BUILT =
+  "The admin page files aren't available here. Deploy with `npm run deploy` (it builds them first). The preview inside the Cloudflare dashboard can't show the admin.";
 
 // Luôn trả về Promise (null khi không có binding ASSETS), để nơi gọi dùng await / .catch được
 const indexHtml = async (env, origin) => (env.ASSETS ? env.ASSETS.fetch(new Request(`${origin}/admin/index.html`)) : null);

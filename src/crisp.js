@@ -43,7 +43,8 @@ export async function crisp(env, method, path, body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok || data.error) throw Object.assign(new Error(`Crisp ${method} ${path} → ${res.status} ${data.reason || ""}`), { status: res.status, reason: data.reason || "" });
+  if (!res.ok || data.error)
+    throw Object.assign(new Error(`Crisp ${method} ${path} → ${res.status} ${data.reason || ""}`), { status: res.status, reason: data.reason || "" });
   return data.data;
 }
 
@@ -81,21 +82,35 @@ export function botUser(env) {
 
 export function sendMessage(env, websiteId, sessionId, content) {
   return crisp(env, "POST", `/website/${websiteId}/conversation/${sessionId}/message`, {
-    type: "text", from: "operator", origin: "chat", content, automated: true, user: botUser(env),
+    type: "text",
+    from: "operator",
+    origin: "chat",
+    content,
+    automated: true,
+    user: botUser(env),
   });
 }
 
 // Private note: chỉ team thấy trong inbox Crisp, khách không thấy
 export function sendNote(env, websiteId, sessionId, content) {
   return crisp(env, "POST", `/website/${websiteId}/conversation/${sessionId}/message`, {
-    type: "note", from: "operator", origin: "chat", content, automated: true, user: botUser(env),
+    type: "note",
+    from: "operator",
+    origin: "chat",
+    content,
+    automated: true,
+    user: botUser(env),
   });
 }
 
 export function sendFeedbackPicker(env, websiteId, sessionId) {
   const fu = env.__fu;
   return crisp(env, "POST", `/website/${websiteId}/conversation/${sessionId}/message`, {
-    type: "picker", from: "operator", origin: "chat", automated: true, user: botUser(env),
+    type: "picker",
+    from: "operator",
+    origin: "chat",
+    automated: true,
+    user: botUser(env),
     content: {
       id: FEEDBACK_ID,
       text: fu.feedbackText,

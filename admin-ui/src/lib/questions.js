@@ -16,7 +16,18 @@ const CHANNEL = { chat: "Chat", email: "Email" };
 /** "2026-11-26 20:03" in the team's time zone */
 export const localStamp = (t, utcOffset = 0) => new Date(t + (Number(utcOffset) || 0) * 3600000).toISOString().slice(0, 16).replace("T", " ");
 
-export const QUESTION_COLUMNS = ["Date", "Question", "Follow-up messages", "Topic", "Channel", "Answered by", "Resolved", "Country", "Other segments", "Conversation in Crisp"];
+export const QUESTION_COLUMNS = [
+  "Date",
+  "Question",
+  "Follow-up messages",
+  "Topic",
+  "Channel",
+  "Answered by",
+  "Resolved",
+  "Country",
+  "Other segments",
+  "Conversation in Crisp",
+];
 
 /** rows from /api/questions (oldest first) → CSV text, one line per time a customer contacted support */
 export function questionsCsv(rows, { website, utcOffset = 0 } = {}) {

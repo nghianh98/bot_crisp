@@ -25,7 +25,12 @@ function Flow({ F }) {
       {step(F.feedback, "Right after", "Asks if it helped", `2 buttons: ${F.yesLabel} / ${F.noLabel}`)}
       {step(F.review && F.reviewLink, "If it helped", "Asks for a review once", "instead of the thank-you, only after a chat that went well")}
       {step(F.nudge, `Quiet for ${F.nudgeMin} min`, "Nudges once", "only if the customer hasn't replied")}
-      {step(F.close, `Quiet for ${hours(F.closeHours)}`, "Closes the chat", F.autoResolve ? "and resolves it in Crisp" : "logged as no reply from the customer")}
+      {step(
+        F.close,
+        `Quiet for ${hours(F.closeHours)}`,
+        "Closes the chat",
+        F.autoResolve ? "and resolves it in Crisp" : "logged as no reply from the customer"
+      )}
     </div>
   );
 }
@@ -39,7 +44,9 @@ export default function Followup() {
   const [d, setD] = useState(() => draftOf(F));
   const up = (patch) => setD((cur) => ({ ...cur, ...patch }));
   const flip = (k, label) => <Switch on={d[k]} label={label} onClick={() => up({ [k]: !d[k] })} />;
-  const txt = (id, k, max, rows = 2) => <textarea className="in" id={id} rows={rows} maxLength={max} style={{ minHeight: 0 }} value={d[k]} onChange={(e) => up({ [k]: e.target.value })} />;
+  const txt = (id, k, max, rows = 2) => (
+    <textarea className="in" id={id} rows={rows} maxLength={max} style={{ minHeight: 0 }} value={d[k]} onChange={(e) => up({ [k]: e.target.value })} />
+  );
   const sel = (id, k, list, unit, label) => (
     <select className="in" id={id} aria-label={label} value={d[k]} onChange={(e) => up({ [k]: +e.target.value })}>
       {list.map((x) => (
@@ -77,7 +84,10 @@ export default function Followup() {
   };
   return (
     <>
-      <Header title="Feedback & follow-up" desc="After the bot replies, ask the customer whether the answer helped, and nudge them when they go quiet. No nudges once the bot has handed off or someone on the team has joined." />
+      <Header
+        title="Feedback & follow-up"
+        desc="After the bot replies, ask the customer whether the answer helped, and nudge them when they go quiet. No nudges once the bot has handed off or someone on the team has joined."
+      />
       <section className="sec">
         <Flow F={F} />
       </section>
@@ -86,7 +96,10 @@ export default function Followup() {
         <div className="form">
           <div className="fr">
             <div className="lb">
-              Send 2 buttons<small>Sent after an answer from your knowledge. Not after a greeting or a question from the bot, an angry customer, or when the bot had no answer</small>
+              Send 2 buttons
+              <small>
+                Sent after an answer from your knowledge. Not after a greeting or a question from the bot, an angry customer, or when the bot had no answer
+              </small>
             </div>
             <div>{flip("feedback", "Send feedback buttons")}</div>
           </div>
@@ -98,7 +111,14 @@ export default function Followup() {
             <div className="lb">Button text</div>
             <div className="times">
               <input className="in" id="fy" value={d.yesLabel} onChange={(e) => up({ yesLabel: e.target.value })} maxLength={40} aria-label="Helpful button" />
-              <input className="in" id="fn" value={d.noLabel} onChange={(e) => up({ noLabel: e.target.value })} maxLength={40} aria-label="Not helpful button" />
+              <input
+                className="in"
+                id="fn"
+                value={d.noLabel}
+                onChange={(e) => up({ noLabel: e.target.value })}
+                maxLength={40}
+                aria-label="Not helpful button"
+              />
             </div>
           </div>
           <div className="fr">
@@ -114,21 +134,35 @@ export default function Followup() {
         <div className="form">
           <div className="fr">
             <div className="lb">
-              After a chat that went well<small>Sent instead of the thank-you message when the customer clicks Helpful, the bot handled the whole chat (no handoff, no teammate, no angry customer, no Not helpful) and this customer was never asked before</small>
+              After a chat that went well
+              <small>
+                Sent instead of the thank-you message when the customer clicks Helpful, the bot handled the whole chat (no handoff, no teammate, no angry
+                customer, no Not helpful) and this customer was never asked before
+              </small>
             </div>
             <div>{flip("review", "Ask for a review")}</div>
           </div>
           <div className="fr">
             <label htmlFor="rl">
-              Review link<small>Open your app in the Shopify App Store and copy the address. Ending it with #modal-show=WriteReviewModal opens the review window.</small>
+              Review link
+              <small>Open your app in the Shopify App Store and copy the address. Ending it with #modal-show=WriteReviewModal opens the review window.</small>
             </label>
-            <input className="in" id="rl" type="url" maxLength={300} placeholder="https://apps.shopify.com/your-app#modal-show=WriteReviewModal" value={d.reviewLink} onChange={(e) => up({ reviewLink: e.target.value })} />
+            <input
+              className="in"
+              id="rl"
+              type="url"
+              maxLength={300}
+              placeholder="https://apps.shopify.com/your-app#modal-show=WriteReviewModal"
+              value={d.reviewLink}
+              onChange={(e) => up({ reviewLink: e.target.value })}
+            />
           </div>
           <div className="fr">
             <label htmlFor="rt">
               Message
               <small>
-                Write the whole message, with your own thank-you. Put {"{link}"} where the review link goes and {"{app}"} for the app name. Shopify doesn't allow asking for positive reviews or offering anything in return, so keep it neutral.{" "}
+                Write the whole message, with your own thank-you. Put {"{link}"} where the review link goes and {"{app}"} for the app name. Shopify doesn't
+                allow asking for positive reviews or offering anything in return, so keep it neutral.{" "}
                 <button type="button" className="lk" onClick={() => up({ reviewText: S.meta.defaults.reviewText })}>
                   Restore default
                 </button>
@@ -178,9 +212,7 @@ export default function Followup() {
             </div>
             <div>
               {flip("close", "Close the chat")}
-              <div className="times">
-                After {sel("ch", "closeHours", HOURS, "h", "Hours")} from the bot's last reply
-              </div>
+              <div className="times">After {sel("ch", "closeHours", HOURS, "h", "Hours")} from the bot's last reply</div>
             </div>
           </div>
           <div className="fr">

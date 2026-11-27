@@ -18,14 +18,24 @@ export const DAY_NAMES = { mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6, sun: 
 
 // "Mon-Sat 08:00-22:00" hoặc "Mon-Fri,Sun 08:00-24:00" → {days:Set, open, close}
 export function parseBusinessHours(s) {
-  const m = String(s || "").trim().toLowerCase().match(/^([a-z,\- ]+)\s+(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/);
+  const m = String(s || "")
+    .trim()
+    .toLowerCase()
+    .match(/^([a-z,\- ]+)\s+(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/);
   if (!m) return null;
   const days = new Set();
-  for (const part of m[1].split(",").map((x) => x.trim()).filter(Boolean)) {
+  for (const part of m[1]
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean)) {
     const [a, b] = part.split("-").map((x) => DAY_NAMES[x.trim().slice(0, 3)]);
     if (!a) return null;
     if (!b) days.add(a);
-    else for (let d = a; ; d = (d % 7) + 1) { days.add(d); if (d === b) break; }
+    else
+      for (let d = a; ; d = (d % 7) + 1) {
+        days.add(d);
+        if (d === b) break;
+      }
   }
   const open = +m[2] * 60 + +m[3];
   const close = +m[4] * 60 + +m[5];
@@ -37,7 +47,10 @@ export function parseBusinessHours(s) {
 // → null khi có ngày sai dạng hoặc nhiều hơn MAX_DAYS_OFF ngày.
 export function parseDaysOff(s) {
   const out = new Set();
-  for (const p of String(s || "").split(",").map((x) => x.trim()).filter(Boolean)) {
+  for (const p of String(s || "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(p)) return null;
     const d = new Date(p + "T00:00:00Z");
     if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== p) return null; // vd 2026-02-30
@@ -84,7 +97,14 @@ export function teamStatus(env, ms = Date.now()) {
     if (start > 0) {
       wait = start;
       // Nghỉ từ 1 tuần trở lên thì "on Monday" không còn rõ là thứ Hai nào: kèm ngày tháng
-      when = i === 0 ? "today" : i === 1 ? `tomorrow (${WEEKDAYS[wd]})` : i >= 7 && skipped ? `on ${WEEKDAYS[wd]}, ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}` : `on ${WEEKDAYS[wd]}`;
+      when =
+        i === 0
+          ? "today"
+          : i === 1
+            ? `tomorrow (${WEEKDAYS[wd]})`
+            : i >= 7 && skipped
+              ? `on ${WEEKDAYS[wd]}, ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`
+              : `on ${WEEKDAYS[wd]}`;
       break;
     }
   }
@@ -96,7 +116,8 @@ export function teamAvailabilityNote(env, ms = Date.now()) {
   const st = teamStatus(env, ms);
   if (!st) return "";
   const tz = tzLabel(cfg(env, "UTC_OFFSET_HOURS"));
-  if (st.open) return `Team support works ${cfg(env, "BUSINESS_HOURS")} (${tz}); it is within working hours now, so a teammate usually replies within a few hours.`;
+  if (st.open)
+    return `Team support works ${cfg(env, "BUSINESS_HOURS")} (${tz}); it is within working hours now, so a teammate usually replies within a few hours.`;
   const hours = Math.max(1, Math.round(st.wait / 60));
   const at = st.at;
   // Nói "thứ Hai lúc 08:00" thay vì "khoảng 46 tiếng nữa" (nghe như máy); còn ít giờ thì nói số giờ cũng được

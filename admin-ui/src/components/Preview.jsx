@@ -38,7 +38,9 @@ function BotMessage({ m, i, initial }) {
             <div className="chips">
               <Chips x={{ act: r.action, cat: r.category, urg: r.urgent, gap: r.knowledge_gap, pri: r.priority, img: r.images, err: r.failed }} />
             </div>
-            {r.failed ? <div className="pv-fail">The AI failed, so a real customer would get this backup reply and be handed to the team. Reason: {r.failed}</div> : null}
+            {r.failed ? (
+              <div className="pv-fail">The AI failed, so a real customer would get this backup reply and be handed to the team. Reason: {r.failed}</div>
+            ) : null}
             {r.retried && !r.failed ? <div className="muted">The first try failed ({r.retried}), so this is the second try.</div> : null}
             {r.imagesFailed ? <div>The AI couldn't open the image, so it answered without seeing it ({r.imagesFailed}).</div> : null}
             <div>
@@ -81,7 +83,10 @@ function QuestionsDialog() {
   const max = S.meta.maxTestQuestions;
   const [text, setText] = useState(() => (S.testQuestions || []).join("\n"));
   const save = async () => {
-    const testQuestions = text.split("\n").map((l) => l.trim()).filter(Boolean);
+    const testQuestions = text
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
     setS(await api("/api/settings", { testQuestions }));
     closeModal();
     toast("Test questions saved");
@@ -103,7 +108,15 @@ function QuestionsDialog() {
       <p className="hint" style={{ margin: "0 0 10px" }}>
         Questions your customers really ask, one per line (up to {max}). They appear as shortcuts in this panel so you can re-check the bot after every change.
       </p>
-      <textarea className="in" id="pvQs" rows={10} maxLength={3000} value={text} onChange={(e) => setText(e.target.value)} placeholder={"How do I get started?\nI was charged twice, I want a refund\nCan I talk to a person?"} />
+      <textarea
+        className="in"
+        id="pvQs"
+        rows={10}
+        maxLength={3000}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={"How do I get started?\nI was charged twice, I want a refund\nCan I talk to a person?"}
+      />
     </Modal>
   );
 }
@@ -180,7 +193,8 @@ export default function Preview() {
         </div>
       </header>
       <label className="pv-opt">
-        <input type="checkbox" id="pvHand" checked={P.hand} onChange={(e) => setPreview({ hand: e.target.checked })} /> Pretend the conversation was already handed off
+        <input type="checkbox" id="pvHand" checked={P.hand} onChange={(e) => setPreview({ hand: e.target.checked })} /> Pretend the conversation was already
+        handed off
       </label>
       <label className="pv-opt" htmlFor="pvSnip">
         Snippets{" "}
@@ -209,12 +223,23 @@ export default function Preview() {
         <p>
           What your app sends to Crisp, one per line as <code>key: value</code>. The bot uses it and never asks for it.
         </p>
-        <textarea id="pvCust" rows={4} spellCheck={false} value={P.cust} onChange={(e) => setPreview({ cust: e.target.value })} placeholder={"account_id: 12345\nplan: premium\nsigned_up: 2026-03-01"} />
+        <textarea
+          id="pvCust"
+          rows={4}
+          spellCheck={false}
+          value={P.cust}
+          onChange={(e) => setPreview({ cust: e.target.value })}
+          placeholder={"account_id: 12345\nplan: premium\nsigned_up: 2026-03-01"}
+        />
       </details>
       <div className="pv-log" id="pvLog" aria-live="polite" ref={log}>
         {!S ? null : !P.msgs.length ? (
           <div className="starters">
-            <p>{qs.length ? "Type a question customers often ask, or try one:" : "Type a question the way a customer would. Save the ones you ask often to try them again in one click."}</p>
+            <p>
+              {qs.length
+                ? "Type a question customers often ask, or try one:"
+                : "Type a question the way a customer would. Save the ones you ask often to try them again in one click."}
+            </p>
             {qs.map((q, i) => (
               <button type="button" key={i} onClick={() => pvAsk(q)}>
                 {q}
@@ -288,7 +313,16 @@ export default function Preview() {
         />
       </div>
       <form className="pv-in" id="pvForm" ref={form} onSubmit={send}>
-        <textarea id="pvText" rows={1} placeholder="Ask like a customer would" aria-label="Customer question" ref={ta} onKeyDown={enter} onInput={grow} onPaste={paste} />
+        <textarea
+          id="pvText"
+          rows={1}
+          placeholder="Ask like a customer would"
+          aria-label="Customer question"
+          ref={ta}
+          onKeyDown={enter}
+          onInput={grow}
+          onPaste={paste}
+        />
         <button className="btn pri" type="submit">
           Send
         </button>

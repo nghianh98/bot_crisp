@@ -73,13 +73,23 @@ export async function pvAsk(text, att = []) {
   text = String(text || "").trim();
   if ((!text && !att.length) || P.busy) return;
   const files = att.map((a) => `[sent a file: ${a.name}]`).join("\n");
-  const mine = att.length ? { role: "user", content: [text, files].filter(Boolean).join("\n"), text, images: att.map((a) => a.src) } : { role: "user", content: text };
+  const mine = att.length
+    ? { role: "user", content: [text, files].filter(Boolean).join("\n"), text, images: att.map((a) => a.src) }
+    : { role: "user", content: text };
   put({ open: true, focus: P.focus + 1, msgs: [...P.msgs, mine], busy: true });
   let reply;
   let handoff = false;
   try {
-    const history = P.msgs.filter((m) => m.role === "user" || m.role === "assistant").map((m) => (m.images ? { role: m.role, content: m.content, images: m.images } : { role: m.role, content: m.content }));
-    const r = await api("/api/test", { messages: history, handedOff: P.hand, customer: customerData(), snippetMode: P.snip || undefined, provider: P.ai || undefined });
+    const history = P.msgs
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .map((m) => (m.images ? { role: m.role, content: m.content, images: m.images } : { role: m.role, content: m.content }));
+    const r = await api("/api/test", {
+      messages: history,
+      handedOff: P.hand,
+      customer: customerData(),
+      snippetMode: P.snip || undefined,
+      provider: P.ai || undefined,
+    });
     reply = { role: "assistant", content: r.reply, meta: r, q: text || mine.content };
     // From here on the test conversation counts as handed off. Not after an AI failure: the real bot then tries the
     // customer's next message normally, so the next test question does too.
@@ -103,7 +113,9 @@ export function pvFeedback(i, v) {
         {
           role: "assistant",
           content: fb.review || fb.thanks,
-          note: fb.review ? "Recorded: the customer confirmed it's solved. The review request is only sent when the whole chat went well and this customer hasn't been asked before." : "Recorded: the customer confirmed it's solved.",
+          note: fb.review
+            ? "Recorded: the customer confirmed it's solved. The review request is only sent when the whole chat went well and this customer hasn't been asked before."
+            : "Recorded: the customer confirmed it's solved.",
         },
       ],
     });

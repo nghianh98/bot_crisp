@@ -36,7 +36,9 @@ export function claudeHeaders(key, workspace, beta) {
 // Claude báo khoá không gắn với workspace nào: đổi thành câu chỉ chỗ sửa trên /admin
 const NO_WORKSPACE = /not scoped to a workspace/i;
 export const claudeHint = (message = "") =>
-  NO_WORKSPACE.test(message) ? "this key isn't tied to one workspace, so Claude needs a workspace ID (Settings → AI → Claude → Workspace ID), or a key created for one workspace" : message;
+  NO_WORKSPACE.test(message)
+    ? "this key isn't tied to one workspace, so Claude needs a workspace ID (Settings → AI → Claude → Workspace ID), or a key created for one workspace"
+    : message;
 
 /** Nội dung một lượt chat theo dạng bot dùng (chuỗi, hoặc [{ input_text }, { input_image }] như OpenAI) → content của Claude: ảnh trước, chữ sau */
 export function claudeContent(content) {
@@ -56,7 +58,10 @@ export function claudeContent(content) {
 /* cacheChars: số ký tự đầu của instructions giống nhau giữa các lần gọi, hoặc nhiều số (mỗi số là một mốc cache, từ nhỏ tới lớn:
    vd [phần luật cố định, + các bài help center của cuộc chat này]). Claude cho tối đa 4 mốc, bot dùng không quá 3. → mảng số ký tự, tăng dần, không trùng. */
 export function cacheMarks(cacheChars, length) {
-  const at = [].concat(cacheChars ?? []).map((x) => Math.max(0, Math.min(Math.floor(Number(x) || 0), length))).filter((x) => x > 0);
+  const at = []
+    .concat(cacheChars ?? [])
+    .map((x) => Math.max(0, Math.min(Math.floor(Number(x) || 0), length)))
+    .filter((x) => x > 0);
   return [...new Set(at)].sort((a, b) => a - b).slice(0, 3);
 }
 
@@ -126,12 +131,26 @@ export async function callClaude(env, req) {
     ({ res, data } = await send());
   }
   if (res.ok) await recordUsage(env, "anthropic", data.model || body.model, data.usage); // lần gọi này đã tốn token, kể cả khi câu trả lời bị từ chối hay cụt
-  if (!res.ok) throw aiError(`Claude ${res.status}: ${claudeHint(data?.error?.message) || "unknown error"}`, res.status >= 500 || res.status === 429 || res.status === 408);
+  if (!res.ok)
+    throw aiError(
+      `Claude ${res.status}: ${claudeHint(data?.error?.message) || "unknown error"}`,
+      res.status >= 500 || res.status === 429 || res.status === 408
+    );
   // Bộ lọc an toàn từ chối (kể cả sau khi chạy lại trên model dự phòng): không thử lại, bot chuyển khách cho team
-  if (data.stop_reason === "refusal") throw aiError(`Claude declined to answer${data.stop_details?.category ? ` (safety filter: ${data.stop_details.category})` : ""}`, false);
-  const text = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+  if (data.stop_reason === "refusal")
+    throw aiError(`Claude declined to answer${data.stop_details?.category ? ` (safety filter: ${data.stop_details.category})` : ""}`, false);
+  const text = (data.content || [])
+    .filter((b) => b.type === "text")
+    .map((b) => b.text)
+    .join("");
   // stop_reason "max_tokens": AI dùng hết hạn mức đầu ra, thường là khi còn đang nghĩ, chưa viết xong câu trả lời
-  if (data.stop_reason === "max_tokens" || !text) throw aiError(data.stop_reason === "max_tokens" ? "the AI used up its output limit while thinking" : `Claude returned no text (stop reason: ${data.stop_reason || "?"})`, true);
+  if (data.stop_reason === "max_tokens" || !text)
+    throw aiError(
+      data.stop_reason === "max_tokens"
+        ? "the AI used up its output limit while thinking"
+        : `Claude returned no text (stop reason: ${data.stop_reason || "?"})`,
+      true
+    );
   try {
     return JSON.parse(text);
   } catch {
@@ -146,13 +165,19 @@ export async function listClaudeModels(env, key, workspace = "") {
   for (let page = 0; page < 5; page++) {
     let res;
     try {
-      res = await fetch(`${cfg(env, "ANTHROPIC_BASE_URL")}/v1/models?limit=1000${after ? `&after_id=${encodeURIComponent(after)}` : ""}`, { headers: claudeHeaders(key, workspace), signal: AbortSignal.timeout(10000) });
+      res = await fetch(`${cfg(env, "ANTHROPIC_BASE_URL")}/v1/models?limit=1000${after ? `&after_id=${encodeURIComponent(after)}` : ""}`, {
+        headers: claudeHeaders(key, workspace),
+        signal: AbortSignal.timeout(10000),
+      });
     } catch (e) {
       throw Object.assign(new UserError(`Couldn't reach Anthropic (${e?.message || e})`), { status: 0 });
     }
     const data = await res.json().catch(() => ({}));
     const msg = data?.error?.message || "";
-    if (res.status === 401) throw Object.assign(new UserError("Anthropic didn't accept this key. Check that you copied the whole key and that it hasn't expired or been deleted."), { status: 401 });
+    if (res.status === 401)
+      throw Object.assign(new UserError("Anthropic didn't accept this key. Check that you copied the whole key and that it hasn't expired or been deleted."), {
+        status: 401,
+      });
     if (res.status === 400 && NO_WORKSPACE.test(msg)) {
       throw Object.assign(
         new UserError(
@@ -162,7 +187,8 @@ export async function listClaudeModels(env, key, workspace = "") {
         { status: 400, code: "workspace" }
       );
     }
-    if (/workspace/i.test(msg) && (res.status === 400 || res.status === 404)) throw Object.assign(new UserError(`Anthropic didn't accept the workspace ID: ${msg}`), { status: res.status, code: "workspace" });
+    if (/workspace/i.test(msg) && (res.status === 400 || res.status === 404))
+      throw Object.assign(new UserError(`Anthropic didn't accept the workspace ID: ${msg}`), { status: res.status, code: "workspace" });
     if (!res.ok) throw Object.assign(new UserError(`Anthropic ${res.status}: ${msg || "unknown error"}`), { status: res.status });
     all.push(...(Array.isArray(data.data) ? data.data : []));
     if (!data.has_more || !data.last_id) break;

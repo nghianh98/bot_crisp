@@ -53,7 +53,11 @@ export async function readSitemaps(origin, prefix) {
 }
 
 // Link bài team tự dán (Settings → Help center pages), mỗi dòng 1 link
-export const manualHelpPages = (env) => cfg(env, "HELP_CENTER_PAGES").split("\n").map((l) => l.trim()).filter(Boolean);
+export const manualHelpPages = (env) =>
+  cfg(env, "HELP_CENTER_PAGES")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
 
 /* Bài help center = các link trong sitemap nằm dưới link help center (và trong các section đã chọn, nếu có)
    + các link team tự dán. Chưa điền link help center → không có bài nào. */
@@ -67,7 +71,9 @@ export async function listHelpCenterUrls(env) {
   const base = new URL(raw.replace(/\/+$/, ""));
   const origin = base.origin;
   const prefix = base.pathname.replace(/\/+$/, ""); // "" hoặc "/hc/en-us": chỉ lấy bài dưới đường dẫn này
-  const sections = list(cfg(env, "HELP_CENTER_SECTIONS")).map((x) => x.replace(/^\/|\/$/g, "")).filter(Boolean);
+  const sections = list(cfg(env, "HELP_CENTER_SECTIONS"))
+    .map((x) => x.replace(/^\/|\/$/g, ""))
+    .filter(Boolean);
   const urls = new Set();
   const outside = [];
   for (const m of manual) {
@@ -77,9 +83,13 @@ export async function listHelpCenterUrls(env) {
       else outside.push(m);
     } catch {}
   }
-  if (outside.length) throw new Error(`these help center pages are on another site than the help center link: ${outside.slice(0, 3).join(", ")}. Add pages from other sites on the Knowledge page (Website pages)`);
+  if (outside.length)
+    throw new Error(
+      `these help center pages are on another site than the help center link: ${outside.slice(0, 3).join(", ")}. Add pages from other sites on the Knowledge page (Website pages)`
+    );
   const locs = await readSitemaps(origin, prefix);
-  if (!locs && !urls.size) throw new Error(`no sitemap found for ${origin}${prefix} (tried sitemap.xml and robots.txt). Paste the article links under Help center pages instead`);
+  if (!locs && !urls.size)
+    throw new Error(`no sitemap found for ${origin}${prefix} (tried sitemap.xml and robots.txt). Paste the article links under Help center pages instead`);
   for (const loc of locs || []) {
     try {
       const u = new URL(loc);
@@ -89,8 +99,14 @@ export async function listHelpCenterUrls(env) {
       urls.add(origin + u.pathname);
     } catch {}
   }
-  if (!urls.size) throw new Error(`the sitemap lists no pages under ${origin}${prefix}${sections.length ? ` in the sections ${sections.join(", ")}` : ""}. Check the link and the sections`);
-  if (urls.size > MAX_HELP_PAGES) throw new Error(`the help center has ${urls.size} pages, more than the bot can load (${MAX_HELP_PAGES}). Narrow it down with Help center sections, for example only the articles path`);
+  if (!urls.size)
+    throw new Error(
+      `the sitemap lists no pages under ${origin}${prefix}${sections.length ? ` in the sections ${sections.join(", ")}` : ""}. Check the link and the sections`
+    );
+  if (urls.size > MAX_HELP_PAGES)
+    throw new Error(
+      `the help center has ${urls.size} pages, more than the bot can load (${MAX_HELP_PAGES}). Narrow it down with Help center sections, for example only the articles path`
+    );
   return [...urls].sort();
 }
 
@@ -121,9 +137,21 @@ export function normWebUrl(v) {
 }
 
 export const cleanText = (s) =>
-  s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
-    .replace(/\u00a0/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'")
-    .replace(/\u200b/g, "").replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  s
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/\u00a0/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;/g, "'")
+    .replace(/\u200b/g, "")
+    .replace(/[ \t]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 
 // Chỗ đặt ảnh trong chữ của bài: ⟦img:N⟧, lúc lưu thay bằng chú thích + chữ AI đọc được trong ảnh (xem withImages)
 const IMG_MARK = (n) => `\n⟦img:${n}⟧\n`;
@@ -154,7 +182,10 @@ export function selectorError(sel) {
 export async function extractPage(env, url) {
   const res = await fetch(url, { headers: UA });
   if (!res.ok) throw new Error(`${res.status} ${url}`);
-  let title = "", body = "", skip = 0, aside = 0;
+  let title = "",
+    body = "",
+    skip = 0,
+    aside = 0;
   const rw = new HTMLRewriter().on("title", { text: (t) => void (title += t.text) });
   const areas = [];
   if (new URL(url).origin === helpOrigin(env)) {
@@ -180,12 +211,18 @@ export async function extractPage(env, url) {
   // Trang website bất kỳ: lấy chữ trong body, bỏ menu, footer, script
   rw.on("script,style,noscript,svg,nav,footer,form,iframe,template", {
     element(el) {
-      try { el.onEndTag(() => void skip--); skip++; } catch {}
+      try {
+        el.onEndTag(() => void skip--);
+        skip++;
+      } catch {}
     },
   });
   rw.on("aside", {
     element(el) {
-      try { el.onEndTag(() => void aside--); aside++; } catch {}
+      try {
+        el.onEndTag(() => void aside--);
+        aside++;
+      } catch {}
     },
   });
   for (const [tag, prefix] of Object.entries({ ...BLOCKS, div: "\n", section: "\n", br: "\n" })) rw.on(`body ${tag}`, { element: () => void (body += prefix) });
@@ -201,7 +238,8 @@ export async function extractPage(env, url) {
 // Link ảnh đầy đủ (kể cả ảnh tải chậm: data-src, srcset); bỏ ảnh nhúng (data:), hình vẽ .svg và ảnh nhỏ (icon, emoji, avatar)
 function imageUrl(el, base) {
   const small = (v) => /^\d+$/.test(v || "") && +v < 50;
-  if (small(el.getAttribute("width")) || small(el.getAttribute("height")) || /(^|[\s_-])(emoji|avatar|icon)s?($|[\s_-])/i.test(el.getAttribute("class") || "")) return null;
+  if (small(el.getAttribute("width")) || small(el.getAttribute("height")) || /(^|[\s_-])(emoji|avatar|icon)s?($|[\s_-])/i.test(el.getAttribute("class") || ""))
+    return null;
   const srcset = (el.getAttribute("srcset") || el.getAttribute("data-srcset") || "").split(",")[0].trim().split(/\s+/)[0];
   const cands = [el.getAttribute("src"), el.getAttribute("data-src"), el.getAttribute("data-lazy-src"), el.getAttribute("data-original"), srcset];
   for (const c of cands) {
@@ -243,10 +281,15 @@ Write down the information in the image that a customer could ask about: names i
 - Skip the browser frame and the navigation around the screen (side bar icons, top bar), decorative pictures and anything you cannot read.
 - Do not describe colors or layout, and never guess text you cannot read.
 Set useful to false when the image has no such information (a photo, a logo, a decorative picture).`,
-      input: [{ role: "user", content: [
-        { type: "input_text", text: `Article: ${title}\nImage caption: ${img.alt || "(none)"}` },
-        { type: "input_image", image_url: img.src, detail: "high" },
-      ] }],
+      input: [
+        {
+          role: "user",
+          content: [
+            { type: "input_text", text: `Article: ${title}\nImage caption: ${img.alt || "(none)"}` },
+            { type: "input_image", image_url: img.src, detail: "high" },
+          ],
+        },
+      ],
       schemaName: "image_text",
       schema: IMAGE_SCHEMA,
       effort: "off",
@@ -271,7 +314,11 @@ export async function withImages(env, page, budget) {
     const head = img.alt ? `[Image: ${img.alt}]` : t ? "[Image]" : "";
     return t ? `${head}\n${t}\n[/Image]` : head;
   });
-  return body.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 30000);
+  return body
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, 30000);
 }
 
 export const articleValue = (page) => `<article url="${page.url}" title="${page.title.replace(/"/g, "'")}">\n${page.body}\n</article>`;
@@ -433,14 +480,16 @@ export async function rebuildKnowledge(env, { urls = null, listHash = null, kbCf
   const next = {
     pages: parts.length,
     total: articles.length,
-    urls: urls ? urls.length : meta.urls ?? articles.length,
+    urls: urls ? urls.length : (meta.urls ?? articles.length),
     listHash: listHash ?? meta.listHash,
     builtAt: new Date().toISOString(),
     articles,
   };
   await env.KB.put("kb:text", parts.join("\n\n"));
   // Bảng tra để chọn bài theo câu hỏi khi help center lớn (retrieval.js). Chỉ gồm các bài đang bật.
-  const docs = articles.filter((a) => !a.off).map((a) => ({ id: a.id, ...(splitArticles(values[keep.indexOf("page:" + a.id)])[0] || { url: a.url, title: a.title, body: "" }) }));
+  const docs = articles
+    .filter((a) => !a.off)
+    .map((a) => ({ id: a.id, ...(splitArticles(values[keep.indexOf("page:" + a.id)])[0] || { url: a.url, title: a.title, body: "" }) }));
   await putJSON(env, INDEX_KEY, buildIndex(docs));
   await putJSON(env, "kb:meta", next);
   return next;

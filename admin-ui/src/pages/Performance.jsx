@@ -30,8 +30,16 @@ export default function Performance() {
   ];
   // Every conversation of the month is in exactly one row
   const who = [
-    ["The bot, 100%", a.botAlone, `The bot replied, didn't hand off, and nobody on the team had to reply${a.abandoned ? ` (in ${n(a.abandoned)} of them the customer left when the bot asked for details)` : ""}`],
-    ["The bot, then a person", a.withPerson, `A person on the team replied (${n(a.people)}), or the bot handed off and the team hasn't replied yet (${n(a.waiting)})`],
+    [
+      "The bot, 100%",
+      a.botAlone,
+      `The bot replied, didn't hand off, and nobody on the team had to reply${a.abandoned ? ` (in ${n(a.abandoned)} of them the customer left when the bot asked for details)` : ""}`,
+    ],
+    [
+      "The bot, then a person",
+      a.withPerson,
+      `A person on the team replied (${n(a.people)}), or the bot handed off and the team hasn't replied yet (${n(a.waiting)})`,
+    ],
     ["Only the team", a.teamOnly, "The bot didn't reply: it was off, the team was online, or the message came from another channel"],
     ["Nobody yet", a.noReply, "Neither the bot nor the team has replied"],
   ];
@@ -53,12 +61,23 @@ export default function Performance() {
       {head}
       <section className="sec">
         <div className="figs">
-          <Fig value={pct(a.resolved, a.customers)} label="Automation rate" sub={`The bot resolved ${n(a.resolved)} of ${n(a.customers)} conversations by itself`} />
+          <Fig
+            value={pct(a.resolved, a.customers)}
+            label="Automation rate"
+            sub={`The bot resolved ${n(a.resolved)} of ${n(a.customers)} conversations by itself`}
+          />
           <Fig value={pct(a.involved, a.customers)} label="Involvement rate" sub={`The bot replied in ${n(a.involved)} of ${n(a.customers)} conversations`} />
           <Fig value={pct(a.resolved, a.involved)} label="Resolution rate" sub={`${n(a.resolved)} of ${n(a.involved)} conversations with the bot`} />
-          <Fig value={pct(a.feedback.up, fbTotal)} label="Rated helpful" sub={fbTotal ? `${n(a.feedback.up)} Helpful, ${n(a.feedback.down)} Not helpful` : "No customer has clicked a button yet"} />
+          <Fig
+            value={pct(a.feedback.up, fbTotal)}
+            label="Rated helpful"
+            sub={fbTotal ? `${n(a.feedback.up)} Helpful, ${n(a.feedback.down)} Not helpful` : "No customer has clicked a button yet"}
+          />
         </div>
-        <p className="note">Resolved by the bot means the bot replied, didn't hand off, nobody on the team had to reply, and the customer didn't leave when the bot asked for details. It includes customers who clicked Helpful and customers who didn't ask anything else, so it's worth reading next to the Rated helpful rate.</p>
+        <p className="note">
+          Resolved by the bot means the bot replied, didn't hand off, nobody on the team had to reply, and the customer didn't leave when the bot asked for
+          details. It includes customers who clicked Helpful and customers who didn't ask anything else, so it's worth reading next to the Rated helpful rate.
+        </p>
       </section>
 
       <section className="sec">
@@ -88,7 +107,9 @@ export default function Performance() {
             ))}
           </tbody>
         </table>
-        {a.peoplePending ? <p className="note">Still counting the chats from before the bot started recording when a person replies. The numbers update by themselves.</p> : null}
+        {a.peoplePending ? (
+          <p className="note">Still counting the chats from before the bot started recording when a person replies. The numbers update by themselves.</p>
+        ) : null}
       </section>
 
       <section className="sec">
@@ -105,7 +126,12 @@ export default function Performance() {
 
       <section className="sec">
         <h2>Customers per day</h2>
-        <DailyChart days={a.days} value={(d) => d.customers} tipText={(d) => `Day ${d.d}: ${n(d.customers)} customers\nBot involved ${n(d.involved)}, handed off ${n(d.handoffs)}`} label={`Customers per day in ${monthLabel(m)}`} />
+        <DailyChart
+          days={a.days}
+          value={(d) => d.customers}
+          tipText={(d) => `Day ${d.d}: ${n(d.customers)} customers\nBot involved ${n(d.involved)}, handed off ${n(d.handoffs)}`}
+          label={`Customers per day in ${monthLabel(m)}`}
+        />
         <details style={{ marginTop: 8 }}>
           <summary className="meta" style={{ cursor: "pointer" }}>
             Show as a table
@@ -199,7 +225,9 @@ export default function Performance() {
                 ))}
               </tbody>
             </table>
-            <p className="note">Resolved by the bot per topic counts only conversations the bot took part in. {n(a.classified)} resolved conversations were re-tagged by the AI.</p>
+            <p className="note">
+              Resolved by the bot per topic counts only conversations the bot took part in. {n(a.classified)} resolved conversations were re-tagged by the AI.
+            </p>
           </>
         ) : (
           <div className="rows">
@@ -229,12 +257,22 @@ export default function Performance() {
           <>
             <div className="figs mid">
               <Fig value={n(u.calls)} label="AI calls" sub={`About ${tok((u.input + u.output) / u.calls)} tokens per call`} />
-              <Fig value={tok(u.input)} label="Input tokens" sub={u.cached ? `${pct(u.cached, u.input)} of them were read from the AI's cache` : "What the bot sent to the AI"} />
+              <Fig
+                value={tok(u.input)}
+                label="Input tokens"
+                sub={u.cached ? `${pct(u.cached, u.input)} of them were read from the AI's cache` : "What the bot sent to the AI"}
+              />
               <Fig value={tok(u.output)} label="Output tokens" sub="The AI's answers, including its thinking" />
               <Fig
                 value={usd(u.cost)}
                 label="Estimated cost"
-                sub={u.cost == null ? "No price known for this model" : u.unpriced.length ? `Without ${u.unpriced.join(", ")}: no price known` : "From list prices, can differ from your bill"}
+                sub={
+                  u.cost == null
+                    ? "No price known for this model"
+                    : u.unpriced.length
+                      ? `Without ${u.unpriced.join(", ")}: no price known`
+                      : "From list prices, can differ from your bill"
+                }
               />
             </div>
             <table className="tbl">
@@ -263,7 +301,8 @@ export default function Performance() {
               </tbody>
             </table>
             <p className="note">
-              The bot counts these from what Claude and OpenAI report back, so you can compare them with the Usage page of your provider. It includes Test the bot and syncing the help center. The cost is an estimate from list prices on 27 Nov 2026, with no discounts, so it isn't a bill.
+              The bot counts these from what Claude and OpenAI report back, so you can compare them with the Usage page of your provider. It includes Test the
+              bot and syncing the help center. The cost is an estimate from list prices on 27 Nov 2026, with no discounts, so it isn't a bill.
               {u.since ? ` The first call was counted on ${fmtDay(u.since)}.` : ""}
             </p>
           </>

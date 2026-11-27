@@ -51,8 +51,14 @@ export const monthLabel = (m) => {
 export function shiftMonth(m, d) {
   let [y, mo] = m.split("-").map(Number);
   mo += d;
-  if (mo < 1) { mo = 12; y--; }
-  if (mo > 12) { mo = 1; y++; }
+  if (mo < 1) {
+    mo = 12;
+    y--;
+  }
+  if (mo > 12) {
+    mo = 1;
+    y++;
+  }
   return `${y}-${pad(mo)}`;
 }
 export const host = (u) => {
@@ -63,7 +69,12 @@ export const host = (u) => {
   }
 };
 /** Lowercase, without accents: search matches "tinh huong" with "tình huống" */
-export const words = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d");
+export const words = (s) =>
+  String(s || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/đ/g, "d");
 export const matches = (q, ...fields) => !q.trim() || fields.some((f) => words(f).includes(words(q.trim())));
 export const plural = (k, one, many = `${one}s`) => `${n(k)} ${k === 1 ? one : many}`;
 /** First option of a <select> when the saved value isn't one of its options (what the browser would show) */

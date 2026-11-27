@@ -84,11 +84,19 @@ export async function onHook(request, env, ctx) {
     }
     if (!ok) {
       // Không ghi secret hay chữ ký ra log; chỉ ghi đủ để biết lỗi nằm ở đâu
-      console.warn("[hook] Sai chữ ký, bỏ qua", body?.event, `(CRISP_HOOK_SECRET ${env.CRISP_HOOK_SECRET ? "có" : "THIẾU"}, có header chữ ký: ${!!request.headers.get("x-crisp-signature")})`);
+      console.warn(
+        "[hook] Sai chữ ký, bỏ qua",
+        body?.event,
+        `(CRISP_HOOK_SECRET ${env.CRISP_HOOK_SECRET ? "có" : "THIẾU"}, có header chữ ký: ${!!request.headers.get("x-crisp-signature")})`
+      );
       return new Response("ok");
     }
   }
   // Trả lời Crisp ngay, xử lý ở nền (tối đa 30 giây)
-  ctx.waitUntil(withConfig(env).then((e) => handleEvent(body, e)).catch((e) => console.error("[hook] Lỗi:", e?.stack || e)));
+  ctx.waitUntil(
+    withConfig(env)
+      .then((e) => handleEvent(body, e))
+      .catch((e) => console.error("[hook] Lỗi:", e?.stack || e))
+  );
   return new Response("ok");
 }

@@ -65,7 +65,9 @@ const PRICES = {
 
 // Id model có thể kèm ngày ("claude-opus-5-5-20261201") hoặc "-latest": bỏ phần đó rồi tra bảng. Không có → null.
 export function priceOf(provider, model) {
-  const id = String(model || "").toLowerCase().replace(/-(latest|\d{8})$/, "");
+  const id = String(model || "")
+    .toLowerCase()
+    .replace(/-(latest|\d{8})$/, "");
   return PRICES[provider]?.[id] || null;
 }
 
@@ -82,7 +84,7 @@ export async function recordUsage(env, provider, model, usage) {
     await updateDoc(env, usageKey(month), (cur) => {
       const doc = cur && typeof cur === "object" ? cur : {};
       doc.since ||= Date.now();
-      const row = ((doc.days ||= {})[day] ||= {})[key] ||= { n: 0, i: 0, c: 0, w: 0, o: 0 };
+      const row = (((doc.days ||= {})[day] ||= {})[key] ||= { n: 0, i: 0, c: 0, w: 0, o: 0 });
       row.n += 1;
       row.i += t.i;
       row.c += t.c;
@@ -104,13 +106,37 @@ export function usageSummary(doc) {
   for (const [d, rows] of Object.entries(doc?.days && typeof doc.days === "object" ? doc.days : {})) {
     const day = { d: Number(d), calls: 0, input: 0, output: 0 };
     for (const [key, r] of Object.entries(rows || {})) {
-      const calls = int(r?.n), input = int(r?.i), cached = int(r?.c), written = int(r?.w), output = int(r?.o);
+      const calls = int(r?.n),
+        input = int(r?.i),
+        cached = int(r?.c),
+        written = int(r?.w),
+        output = int(r?.o);
       const at = key.indexOf(":");
       const provider = key.slice(0, at);
-      const m = (models[key] ||= { provider: PROVIDER_LABEL[provider] || provider, model: key.slice(at + 1), code: provider, calls: 0, input: 0, cached: 0, written: 0, output: 0, cost: null });
-      m.calls += calls; m.input += input; m.cached += cached; m.written += written; m.output += output;
-      day.calls += calls; day.input += input; day.output += output;
-      sum.calls += calls; sum.input += input; sum.cached += cached; sum.written += written; sum.output += output;
+      const m = (models[key] ||= {
+        provider: PROVIDER_LABEL[provider] || provider,
+        model: key.slice(at + 1),
+        code: provider,
+        calls: 0,
+        input: 0,
+        cached: 0,
+        written: 0,
+        output: 0,
+        cost: null,
+      });
+      m.calls += calls;
+      m.input += input;
+      m.cached += cached;
+      m.written += written;
+      m.output += output;
+      day.calls += calls;
+      day.input += input;
+      day.output += output;
+      sum.calls += calls;
+      sum.input += input;
+      sum.cached += cached;
+      sum.written += written;
+      sum.output += output;
     }
     sum.days.push(day);
   }

@@ -1,6 +1,10 @@
 // @ts-nocheck  (JavaScript thuần: tắt phần kiểm tra kiểu TypeScript của trình sửa code Cloudflare)
 // Hàm nhỏ dùng chung.
-export const list = (s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean);
+export const list = (s) =>
+  String(s || "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -37,7 +41,10 @@ export const putJSON = (env, key, value) => env.KB.put(key, JSON.stringify(value
 
 export async function hash(s) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
-  return [...new Uint8Array(d)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
+  return [...new Uint8Array(d)]
+    .slice(0, 8)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 export class UserError extends Error {}

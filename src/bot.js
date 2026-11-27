@@ -2,7 +2,20 @@
 // Luồng trả lời khách: nhận sự kiện từ Crisp, quyết định trả lời / hỏi thêm / chuyển cho team, nút hỏi ý kiến.
 import { aiReady, classify, generateReply, reviewJudge } from "./ai.js";
 import { FEEDBACK_ID, cfg, currentMode, reviewMessage, reviewProblem } from "./config.js";
-import { compose, crisp, getCustomer, getMerchantKey, getMessages, getSegments, isBotMessage, operatorsOnline, sendFeedbackPicker, sendMessage, sendNote, updateSegments } from "./crisp.js";
+import {
+  compose,
+  crisp,
+  getCustomer,
+  getMerchantKey,
+  getMessages,
+  getSegments,
+  isBotMessage,
+  operatorsOnline,
+  sendFeedbackPicker,
+  sendMessage,
+  sendNote,
+  updateSegments,
+} from "./crisp.js";
 import { scheduleAfterReply, scheduleFollowup, unscheduleFollowup } from "./followup.js";
 import { handoffNote } from "./handoff.js";
 import { runSoon } from "./runner.js";
@@ -51,7 +64,8 @@ export async function onVisitorMessage(env, websiteId, sessionId, m) {
   await unscheduleFollowup(env, sessionId); // khách đã nhắn lại → huỷ lời nhắc
 
   // Ghi lý do mỗi lần bot không trả lời (xem bằng `npm run logs` hoặc tab Logs của worker), để khỏi phải đoán
-  if (!list(cfg(env, "BOT_ORIGINS")).includes(m.origin)) return skipped(sessionId, `tin đến từ kênh "${m.origin}", bot chỉ trả lời kênh ${cfg(env, "BOT_ORIGINS")}`);
+  if (!list(cfg(env, "BOT_ORIGINS")).includes(m.origin))
+    return skipped(sessionId, `tin đến từ kênh "${m.origin}", bot chỉ trả lời kênh ${cfg(env, "BOT_ORIGINS")}`);
   if (!["text", "file", "picker"].includes(m.type)) return skipped(sessionId, `loại tin "${m.type}"`);
 
   const fb = feedbackChoice(m);
@@ -146,7 +160,9 @@ export async function respond(env, websiteId, sessionId, { fingerprint, feedback
     await clearState(env, sessionId);
     state = null;
     const sg = env.__tags.segments;
-    await updateSegments(env, websiteId, sessionId, { remove: [sg.paused, sg.handoff, sg.urgent, sg.p1, sg.p2] }).catch((e) => console.warn("[bot] Không gỡ được segment:", e?.message || e));
+    await updateSegments(env, websiteId, sessionId, { remove: [sg.paused, sg.handoff, sg.urgent, sg.p1, sg.p2] }).catch((e) =>
+      console.warn("[bot] Không gỡ được segment:", e?.message || e)
+    );
   }
   if (state === "human") return skipped(sessionId, "nhân viên đã nhắn trong hội thoại này và hội thoại chưa Resolve");
   const mode = currentMode(env);
@@ -200,7 +216,16 @@ export async function respond(env, websiteId, sessionId, { fingerprint, feedback
       if (state === "failed") await setState(env, sessionId, "handoff");
       return compose(env, websiteId, sessionId, false);
     }
-    r = { reply: env.__fu.fallbackText, action: "handoff", category: "other", knowledge_gap: false, urgent: false, priority: null, sources: [], failed: clip(e?.message || String(e), 200) };
+    r = {
+      reply: env.__fu.fallbackText,
+      action: "handoff",
+      category: "other",
+      knowledge_gap: false,
+      urgent: false,
+      priority: null,
+      sources: [],
+      failed: clip(e?.message || String(e), 200),
+    };
   }
   clearInterval(typing);
   await compose(env, websiteId, sessionId, false);
@@ -273,10 +298,19 @@ export async function respond(env, websiteId, sessionId, { fingerprint, feedback
     return true;
   });
   await appendLog(env, {
-    id: uid(), t: Date.now(), w: websiteId, sid: sessionId,
-    q: clip(question, 300, true), a: clip(r.reply, 700, true),
-    act: r.action, cat: r.category, urg: !!r.urgent, gap: newGap, pri: r.priority || undefined,
-    src: (r.sources || []).slice(0, 5).map((x) => clip(x, 200)), ho: handedOff || undefined,
+    id: uid(),
+    t: Date.now(),
+    w: websiteId,
+    sid: sessionId,
+    q: clip(question, 300, true),
+    a: clip(r.reply, 700, true),
+    act: r.action,
+    cat: r.category,
+    urg: !!r.urgent,
+    gap: newGap,
+    pri: r.priority || undefined,
+    src: (r.sources || []).slice(0, 5).map((x) => clip(x, 200)),
+    ho: handedOff || undefined,
     img: r.images || undefined, // số ảnh của khách AI đã xem cho câu trả lời này
     qs: r.questions?.length > 1 ? r.questions : undefined, // khách hỏi nhiều câu trong loạt tin: mỗi câu một chủ đề và một cảm xúc (trang Conversations)
     err: r.failed || undefined, // AI hỏng, khách nhận câu dự phòng (trang Conversations hiện nhãn "AI error")
@@ -390,7 +424,8 @@ export function filesOf(msg) {
   const out = [];
   const add = (f) => {
     const c = f?.content && typeof f.content === "object" ? f.content : f;
-    if (c && typeof c === "object" && typeof c.url === "string") out.push({ name: String(c.name || c.filename || ""), url: c.url, type: String(c.type || c.mime_type || "") });
+    if (c && typeof c === "object" && typeof c.url === "string")
+      out.push({ name: String(c.name || c.filename || ""), url: c.url, type: String(c.type || c.mime_type || "") });
   };
   if (msg.type === "file" || msg.type === "animation") add(msg.content);
   const c = msg.content;
@@ -404,7 +439,8 @@ const CRISP_HOST = /^https:\/\/(?:[\w-]+\.)*crisp\.chat\//i;
 const sentFile = (name) => `[sent a file: ${name || "file"}]`;
 
 // Chữ của một tin (Crisp: chuỗi; phòng khi là object { text })
-const textOf = (msg) => (typeof msg.content === "string" ? msg.content : msg.content && typeof msg.content === "object" ? String(msg.content.text || msg.content.message || "") : "");
+const textOf = (msg) =>
+  typeof msg.content === "string" ? msg.content : msg.content && typeof msg.content === "object" ? String(msg.content.text || msg.content.message || "") : "";
 
 /* Dạng của các tin khách gửi gần đây mà bot không hiểu hết (loại tin lạ, hoặc có danh sách file/ảnh riêng): chỉ tên trường và loại,
    không có link hay nội dung. respond() ghi nó vào log của worker, để lần sau ảnh không tới được bot thì biết ngay Crisp gửi dạng nào. */
@@ -416,8 +452,15 @@ export function oddShapes(messages, last = 8) {
     .filter((m) => m.from === "user")
     .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
     .slice(-last)
-    .filter((m) => !KNOWN.includes(m.type) || FILEISH.some((k) => k in m) || (m.content && typeof m.content === "object" && FILEISH.some((k) => k in m.content)))
-    .map((m) => ({ type: m.type, keys: Object.keys(m).sort(), content: kind(m.content), contentKeys: m.content && typeof m.content === "object" && !Array.isArray(m.content) ? Object.keys(m.content).sort() : undefined }));
+    .filter(
+      (m) => !KNOWN.includes(m.type) || FILEISH.some((k) => k in m) || (m.content && typeof m.content === "object" && FILEISH.some((k) => k in m.content))
+    )
+    .map((m) => ({
+      type: m.type,
+      keys: Object.keys(m).sort(),
+      content: kind(m.content),
+      contentKeys: m.content && typeof m.content === "object" && !Array.isArray(m.content) ? Object.keys(m.content).sort() : undefined,
+    }));
 }
 
 // → [{ role, content, images? }]: images = link các ảnh khách gửi trong lượt đó
@@ -438,7 +481,10 @@ export function toHistory(messages, limit, keepTrailingAssistant = false) {
       text = sentFile(files[0]?.name);
     } else if (msg.type === "picker") {
       const sel = msg.content?.choices?.find((c) => c.selected);
-      if (sel) { role = "user"; text = sel.label; } // khách đã bấm chọn
+      if (sel) {
+        role = "user";
+        text = sel.label;
+      } // khách đã bấm chọn
       else if (role === "assistant") text = msg.content?.text; // câu hỏi kèm nút của bot
     }
     // Tin chữ kèm file: ghi tên từng file sau chữ; ảnh thì AI xem được (tin "file" thì file đầu tiên chính là tin đó)

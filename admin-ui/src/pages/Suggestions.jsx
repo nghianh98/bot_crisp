@@ -54,7 +54,13 @@ export default function Suggestions() {
     if (pendingCount != null && m === S.month && S.pending !== pendingCount) setS({ pending: pendingCount });
   }, [pendingCount, m, S.month, S.pending]);
 
-  const head = <Header title="Suggestions" desc="Questions customers asked that the bot had no knowledge to answer. Add a snippet so the bot can answer next time." right={<MonthNav />} />;
+  const head = (
+    <Header
+      title="Suggestions"
+      desc="Questions customers asked that the bot had no knowledge to answer. Add a snippet so the bot can answer next time."
+      right={<MonthNav />}
+    />
+  );
   if (!items) {
     return (
       <>
@@ -100,7 +106,9 @@ export default function Suggestions() {
       </div>
       <div className="grow">
         <p className="qtxt">{x.q}</p>
-        {isDone ? <div className="chips">{x.st === "fixed" ? <span className="chip c-answer">Snippet added</span> : <span className="chip">Dismissed</span>}</div> : null}
+        {isDone ? (
+          <div className="chips">{x.st === "fixed" ? <span className="chip c-answer">Snippet added</span> : <span className="chip">Dismissed</span>}</div>
+        ) : null}
       </div>
       <div className="acts">
         {isDone ? (
@@ -173,7 +181,8 @@ export default function Suggestions() {
           )
         ) : (
           <p className="hint">
-            The AI reads the open questions and groups them by the knowledge that's missing, so you can write one snippet for the whole group.{pending.length < 2 ? " You need at least 2 open questions." : ""}
+            The AI reads the open questions and groups them by the knowledge that's missing, so you can write one snippet for the whole group.
+            {pending.length < 2 ? " You need at least 2 open questions." : ""}
           </p>
         )}
       </section>
@@ -181,7 +190,13 @@ export default function Suggestions() {
         <h2>
           Open <span className="cnt">{n(pending.length)}</span>
         </h2>
-        <div className="rows">{pending.length ? pending.map((x) => row(x, false)) : <div className="empty">Nothing left for {monthLabel(m)}. The bot has knowledge for every question customers asked.</div>}</div>
+        <div className="rows">
+          {pending.length ? (
+            pending.map((x) => row(x, false))
+          ) : (
+            <div className="empty">Nothing left for {monthLabel(m)}. The bot has knowledge for every question customers asked.</div>
+          )}
+        </div>
       </section>
       {done.length ? (
         <section className="sec">

@@ -7,9 +7,58 @@ import { unscheduleFollowups } from "../followup.js";
 import { reviewMessage, reviewProblem } from "../config.js";
 import { handoffNote } from "../handoff.js";
 import { cleanCustomer, crisp, isTeamReply } from "../crisp.js";
-import { AI_PROVIDERS, FOLLOWUP_DEFAULT, GUIDANCE_CATS, MAX_CUSTOM_REASONS, MAX_DAYS_OFF, MAX_FIELDS, MAX_RULE_CHARS, MAX_TAGS, MAX_TEST_QUESTIONS, MODE_LABELS, PRIORITY_DEFAULT, PRIORITY_LEVELS, QUEUE, SETTINGS_FIELDS, SETTINGS_VERSION, TRIGGERS, UPSET_DEFAULT, URGENT_DEFAULT, UTC_OFFSETS, WAITING_DEFAULT, aiKey, aiModel, aiProvider, applySettings, sideModel, cfg, currentMode, effortLevel, keyHint, normEscalation, normFollowup, normQuestions, upgradeSettings, withAiKey, withConfig } from "../config.js";
+import {
+  AI_PROVIDERS,
+  FOLLOWUP_DEFAULT,
+  GUIDANCE_CATS,
+  MAX_CUSTOM_REASONS,
+  MAX_DAYS_OFF,
+  MAX_FIELDS,
+  MAX_RULE_CHARS,
+  MAX_TAGS,
+  MAX_TEST_QUESTIONS,
+  MODE_LABELS,
+  PRIORITY_DEFAULT,
+  PRIORITY_LEVELS,
+  QUEUE,
+  SETTINGS_FIELDS,
+  SETTINGS_VERSION,
+  TRIGGERS,
+  UPSET_DEFAULT,
+  URGENT_DEFAULT,
+  UTC_OFFSETS,
+  WAITING_DEFAULT,
+  aiKey,
+  aiModel,
+  aiProvider,
+  applySettings,
+  sideModel,
+  cfg,
+  currentMode,
+  effortLevel,
+  keyHint,
+  normEscalation,
+  normFollowup,
+  normQuestions,
+  upgradeSettings,
+  withAiKey,
+  withConfig,
+} from "../config.js";
 import { exportQuestions } from "../questions.js";
-import { SYNC, SYNC_DAYS, autoSyncOf, helpOrigin, newSyncJob, normWebUrl, pageKey, rebuildKnowledge, rescheduleSync, selectorError, stepSync, storePage } from "../knowledge.js";
+import {
+  SYNC,
+  SYNC_DAYS,
+  autoSyncOf,
+  helpOrigin,
+  newSyncJob,
+  normWebUrl,
+  pageKey,
+  rebuildKnowledge,
+  rescheduleSync,
+  selectorError,
+  stepSync,
+  storePage,
+} from "../knowledge.js";
 import { asLog, forgetReplies, knownWebsite, logChange, normMonth, readLog } from "../stats.js";
 import { loadDoc, updateDoc } from "../store.js";
 import { cleanTag, normTags, tagSlug } from "../tags.js";
@@ -33,24 +82,41 @@ export async function api(env, request, url) {
   env = await withConfig(env.CONV ? { ...env, __long: true } : env);
   try {
     switch (`${request.method} ${url.pathname}`) {
-      case "GET /api/state": return json(await apiState(env, url, who));
-      case "POST /api/settings": return json(await apiSettings(env, body, who));
-      case "POST /api/guidance": return json(await apiGuidance(env, body, who));
-      case "POST /api/style": return json(await apiStyle(env, body, who));
-      case "POST /api/snippets": return json(await apiSnippets(env, body, who));
-      case "POST /api/kb": return json(await apiKb(env, body, who));
-      case "POST /api/tags": return json(await apiTags(env, body, who));
-      case "POST /api/test": return json(await apiTest(env, body));
+      case "GET /api/state":
+        return json(await apiState(env, url, who));
+      case "POST /api/settings":
+        return json(await apiSettings(env, body, who));
+      case "POST /api/guidance":
+        return json(await apiGuidance(env, body, who));
+      case "POST /api/style":
+        return json(await apiStyle(env, body, who));
+      case "POST /api/snippets":
+        return json(await apiSnippets(env, body, who));
+      case "POST /api/kb":
+        return json(await apiKb(env, body, who));
+      case "POST /api/tags":
+        return json(await apiTags(env, body, who));
+      case "POST /api/test":
+        return json(await apiTest(env, body));
       case "POST /api/ai":
-      case "POST /api/openai": return json(await apiAi(env, body, who)); // tên cũ, tab admin mở từ trước còn gọi
-      case "GET /api/analytics": return json(await apiAnalytics(env, monthParam(env, url)));
-      case "POST /api/analytics": return json(await apiAnalyticsPeople(env, body));
-      case "GET /api/log": return json({ month: monthParam(env, url), items: (await readLog(env, monthParam(env, url))).items });
-      case "POST /api/log": return json(await apiLogUpdate(env, body, who));
-      case "POST /api/suggest": return json(await apiSuggest(env, body));
-      case "POST /api/questions": return json(await exportQuestions(env, body, who)); // Conversations → Export questions
-      case "GET /api/export": return apiExport(env);
-      case "POST /api/import": return json(await apiImport(env, body, who));
+      case "POST /api/openai":
+        return json(await apiAi(env, body, who)); // tên cũ, tab admin mở từ trước còn gọi
+      case "GET /api/analytics":
+        return json(await apiAnalytics(env, monthParam(env, url)));
+      case "POST /api/analytics":
+        return json(await apiAnalyticsPeople(env, body));
+      case "GET /api/log":
+        return json({ month: monthParam(env, url), items: (await readLog(env, monthParam(env, url))).items });
+      case "POST /api/log":
+        return json(await apiLogUpdate(env, body, who));
+      case "POST /api/suggest":
+        return json(await apiSuggest(env, body));
+      case "POST /api/questions":
+        return json(await exportQuestions(env, body, who)); // Conversations → Export questions
+      case "GET /api/export":
+        return apiExport(env);
+      case "POST /api/import":
+        return json(await apiImport(env, body, who));
     }
     return json({ error: "Unknown API" }, 404);
   } catch (e) {
@@ -61,7 +127,8 @@ export async function api(env, request, url) {
 }
 
 export function settingsView(env) {
-  const settings = {}, sources = {};
+  const settings = {},
+    sources = {};
   for (const [k, f] of Object.entries(SETTINGS_FIELDS)) {
     settings[k] = k === "mode" ? currentMode(env) : k === "effort" ? effortLevel(env) : k === "aiProvider" ? aiProvider(env) : cfg(env, f.env);
     sources[k] = env.__saved?.[k] != null && env.__saved[k] !== "" ? "admin" : env.__orig?.[f.env] ? "cloudflare" : "default";
@@ -108,7 +175,12 @@ export function aiHealth(env) {
   const p = aiProvider(env);
   const P = AI_PROVIDERS[p];
   const info = env.__ai?.[p];
-  return { label: "AI key", ok: aiReady(env), detail: info?.from === "admin" ? `${P.name}: saved in Settings → AI (${info.hint})` : `${P.name}: set in Cloudflare (${P.keyEnv})`, fix: `Add a ${P.name} API key in Settings → AI` };
+  return {
+    label: "AI key",
+    ok: aiReady(env),
+    detail: info?.from === "admin" ? `${P.name}: saved in Settings → AI (${info.hint})` : `${P.name}: set in Cloudflare (${P.keyEnv})`,
+    fix: `Add a ${P.name} API key in Settings → AI`,
+  };
 }
 
 export async function apiState(env, url, who) {
@@ -130,13 +202,28 @@ export async function apiState(env, url, who) {
       { label: "Crisp keys", ok: !!(env.CRISP_IDENTIFIER && env.CRISP_KEY), fix: "Add CRISP_IDENTIFIER and CRISP_KEY in Cloudflare" },
       { label: "Crisp webhook signature", ok: !!env.CRISP_HOOK_SECRET || cfg(env, "VERIFY_HOOKS") === "false", fix: "Add CRISP_HOOK_SECRET in Cloudflare" },
       aiHealth(env),
-      { label: "Long thinking time", ok: !!env.CONV, detail: "Replies run in a Durable Object, without the 30 second limit", fix: "Add the durable_objects binding CONV and its migration in wrangler.jsonc, then deploy" },
-      { label: "Help center", ok: (meta.pages || 0) > 0, detail: meta.pages ? `${meta.pages}/${meta.total ?? meta.urls} articles in use` : "Not loaded yet", fix: cfg(env, "HELP_CENTER_URL") ? "Click Sync now on the Knowledge page. Also check the Cron trigger * * * * * is on in Cloudflare." : "Add your help center link in Settings → Product, then click Sync now on the Knowledge page." },
+      {
+        label: "Long thinking time",
+        ok: !!env.CONV,
+        detail: "Replies run in a Durable Object, without the 30 second limit",
+        fix: "Add the durable_objects binding CONV and its migration in wrangler.jsonc, then deploy",
+      },
+      {
+        label: "Help center",
+        ok: (meta.pages || 0) > 0,
+        detail: meta.pages ? `${meta.pages}/${meta.total ?? meta.urls} articles in use` : "Not loaded yet",
+        fix: cfg(env, "HELP_CENTER_URL")
+          ? "Click Sync now on the Knowledge page. Also check the Cron trigger * * * * * is on in Cloudflare."
+          : "Add your help center link in Settings → Product, then click Sync now on the Knowledge page.",
+      },
     ],
     pending: log.items.filter((x) => x.gap && !x.st).length,
     // Mục của báo cáo cũ (legacy) chỉ là câu hỏi, không phải câu trả lời của bot: chúng nằm ở trang Suggestions,
     // trang Conversations không hiện chúng, nên Overview cũng không liệt kê.
-    recent: log.items.filter((x) => !x.legacy).slice(-6).reverse(),
+    recent: log.items
+      .filter((x) => !x.legacy)
+      .slice(-6)
+      .reverse(),
     lastReply: log.items.findLast((x) => !x.legacy)?.t || null,
     queued: Object.keys(queue || {}).length,
     changelog: changelog.slice(-80).reverse(),
@@ -150,7 +237,14 @@ export async function apiState(env, url, who) {
       triggers: Object.fromEntries(Object.entries(TRIGGERS).map(([k, v]) => [k, { label: v.label, hint: v.hint }])),
       priorityLevels: PRIORITY_LEVELS,
       // Chữ mặc định của các ô team sửa được (để nút "Restore default" điền lại)
-      defaults: { upset: UPSET_DEFAULT, waiting: WAITING_DEFAULT, priority: PRIORITY_DEFAULT, urgent: URGENT_DEFAULT, fallbackText: FOLLOWUP_DEFAULT.fallbackText, reviewText: FOLLOWUP_DEFAULT.reviewText },
+      defaults: {
+        upset: UPSET_DEFAULT,
+        waiting: WAITING_DEFAULT,
+        priority: PRIORITY_DEFAULT,
+        urgent: URGENT_DEFAULT,
+        fallbackText: FOLLOWUP_DEFAULT.fallbackText,
+        reviewText: FOLLOWUP_DEFAULT.reviewText,
+      },
       utcOffsets: UTC_OFFSETS,
       maxFields: MAX_FIELDS,
       maxCustomReasons: MAX_CUSTOM_REASONS,
@@ -169,7 +263,9 @@ export async function apiTags(env, body, who) {
   const cur = normTags(await getJSON(env, "cfg:tags"), env.__orig);
   let msg;
   if (body.op === "save") {
-    const key = String(body.item?.key || "").trim().toLowerCase();
+    const key = String(body.item?.key || "")
+      .trim()
+      .toLowerCase();
     const prev = cur.items.find((t) => t.key === key);
     const item = cleanTag({ ...body.item, key });
     if (!item) bad("Tag keys can only use lowercase letters, numbers, - and _, for example shipping-app");
@@ -179,18 +275,26 @@ export async function apiTags(env, body, who) {
       const at = cur.items.findIndex((t) => t.key === "other");
       cur.items.splice(at < 0 ? cur.items.length : at, 0, item); // "other" luôn ở cuối
     }
-    msg = prev ? (prev.enabled !== item.enabled ? `${item.enabled ? "Turned on" : "Turned off"} tag ${cur.prefix}${key}` : `Edited tag ${cur.prefix}${key}`) : `Added tag ${cur.prefix}${key}`;
+    msg = prev
+      ? prev.enabled !== item.enabled
+        ? `${item.enabled ? "Turned on" : "Turned off"} tag ${cur.prefix}${key}`
+        : `Edited tag ${cur.prefix}${key}`
+      : `Added tag ${cur.prefix}${key}`;
   } else if (body.op === "delete") {
     if (body.key === "other") bad("The other tag is the default and can't be removed");
     if (!cur.items.some((t) => t.key === body.key)) bad("Tag not found");
     cur.items = cur.items.filter((t) => t.key !== body.key);
     msg = `Deleted tag ${cur.prefix}${body.key}`;
   } else if (body.op === "settings") {
-    const prefix = String(body.prefix ?? cur.prefix).trim().toLowerCase();
+    const prefix = String(body.prefix ?? cur.prefix)
+      .trim()
+      .toLowerCase();
     if (!/^[a-z0-9_-]{0,20}$/.test(prefix)) bad("The prefix can only use lowercase letters, numbers, - and _");
     const segments = {};
     for (const k of ["paused", "handoff", "urgent", "p1", "p2"]) {
-      const v = String(body.segments?.[k] ?? cur.segments[k]).trim().toLowerCase();
+      const v = String(body.segments?.[k] ?? cur.segments[k])
+        .trim()
+        .toLowerCase();
       if (!tagSlug(v, 40)) bad("Segment names can only use lowercase letters, numbers, - and _");
       segments[k] = v;
     }
@@ -221,7 +325,10 @@ export async function apiSettings(env, body, who) {
       changed.push(`${f.label}: ${k === "mode" ? MODE_LABELS[v] : k === "aiProvider" ? AI_PROVIDERS[v].name : clip(v, 80) || "(empty)"}`);
     }
   }
-  for (const [part, norm, label] of [["escalation", normEscalation, "Escalation"], ["followup", normFollowup, "Feedback & follow-up"]]) {
+  for (const [part, norm, label] of [
+    ["escalation", normEscalation, "Escalation"],
+    ["followup", normFollowup, "Feedback & follow-up"],
+  ]) {
     if (!body[part] || typeof body[part] !== "object") continue;
     const before = norm(cur[part]);
     const patch = { ...body[part] };
@@ -229,7 +336,8 @@ export async function apiSettings(env, body, who) {
       // Ô luật để y như mặc định → lưu null, để bot tiếp tục theo mặc định
       if (typeof patch.upset === "string" && patch.upset.trim() === UPSET_DEFAULT) patch.upset = null;
       if (typeof patch.waiting === "string" && patch.waiting.trim() === WAITING_DEFAULT) patch.waiting = null;
-      for (const k of ["upset", "waiting"]) if (typeof patch[k] === "string" && patch[k].length > MAX_RULE_CHARS) bad(`That text can be up to ${MAX_RULE_CHARS} characters`);
+      for (const k of ["upset", "waiting"])
+        if (typeof patch[k] === "string" && patch[k].length > MAX_RULE_CHARS) bad(`That text can be up to ${MAX_RULE_CHARS} characters`);
     }
     const next = norm({ ...before, ...patch });
     // Xin review: link phải là link App Store, lời phải trung lập (luật Shopify), bật thì phải có link và {link}
@@ -265,12 +373,18 @@ export async function apiSettings(env, body, who) {
     if (!aiKey(nextEnv)) {
       if (switched) bad(`Add a ${name} API key first, then switch the bot to ${name}.`);
     } else {
-      await checkAI(nextEnv).catch((e) => bad(`${name} didn't answer a test request with the model ${aiModel(nextEnv)}: ${String(e?.message || e).replace(/[.\s]+$/, "")}. Nothing was saved.`));
+      await checkAI(nextEnv).catch((e) =>
+        bad(`${name} didn't answer a test request with the model ${aiModel(nextEnv)}: ${String(e?.message || e).replace(/[.\s]+$/, "")}. Nothing was saved.`)
+      );
     }
   }
   // Model cho việc phụ vừa đổi (hoặc đổi nhà cung cấp): cũng gọi thử một lần, để model gõ sai không âm thầm làm hỏng bước chọn bài
   if (aiKey(nextEnv) && sideModel(nextEnv) !== aiModel(nextEnv) && (switched || sideModel(nextEnv) !== sideModel(env))) {
-    await checkAI(nextEnv, { side: true }).catch((e) => bad(`${AI_PROVIDERS[ai].name} didn't answer a test request with the model for small tasks, ${sideModel(nextEnv)}: ${String(e?.message || e).replace(/[.\s]+$/, "")}. Nothing was saved.`));
+    await checkAI(nextEnv, { side: true }).catch((e) =>
+      bad(
+        `${AI_PROVIDERS[ai].name} didn't answer a test request with the model for small tasks, ${sideModel(nextEnv)}: ${String(e?.message || e).replace(/[.\s]+$/, "")}. Nothing was saved.`
+      )
+    );
   }
   if (["HELP_CENTER_URL", "HELP_CENTER_SECTIONS", "HELP_CENTER_PAGES", "HELP_CENTER_SELECTOR"].some((k) => cfg(nextEnv, k) !== cfg(env, k))) {
     const kbCfg = (await getJSON(env, "cfg:kb")) || {};
@@ -314,7 +428,8 @@ export async function apiAi(env, body, who) {
     case "saveKey": {
       const key = String(body.key || "").trim();
       if (p === "anthropic") {
-        if (!/^sk-ant-[\w-]{20,300}$/.test(key)) bad("That doesn't look like a Claude API key. Keys start with sk-ant- (create one at platform.claude.com/settings/keys).");
+        if (!/^sk-ant-[\w-]{20,300}$/.test(key))
+          bad("That doesn't look like a Claude API key. Keys start with sk-ant- (create one at platform.claude.com/settings/keys).");
       } else {
         if (/^sk-ant-/.test(key)) bad("That is a Claude key. Save it under Claude instead.");
         if (!/^sk-[\w-]{20,300}$/.test(key)) bad("That doesn't look like an OpenAI API key. Keys start with sk- (copy it from platform.openai.com/api-keys).");
@@ -368,7 +483,15 @@ export async function apiGuidance(env, body, who) {
       items.push(item);
     }
     const name = item.title || item.text.slice(0, 50);
-    await logChange(env, who, prev ? (prev.enabled !== item.enabled ? `${item.enabled ? "Turned on" : "Turned off"} guidance "${name}"` : `Edited guidance "${name}"`) : `Added guidance "${name}"`);
+    await logChange(
+      env,
+      who,
+      prev
+        ? prev.enabled !== item.enabled
+          ? `${item.enabled ? "Turned on" : "Turned off"} guidance "${name}"`
+          : `Edited guidance "${name}"`
+        : `Added guidance "${name}"`
+    );
   } else if (body.op === "delete") {
     const prev = items.find((g) => g.id === body.id);
     if (!prev) bad("Guidance not found");
@@ -389,7 +512,8 @@ export async function apiStyle(env, body, who) {
       // chuỗi = luật của team (trống = không có luật viết nào); null = quay về luật mặc định
       const rules = cleanRules(body.rules);
       if (typeof body.rules === "string" && body.rules.length > MAX_RULES_CHARS) bad(`Writing rules can be up to ${MAX_RULES_CHARS} characters`);
-      if (rules !== style.rules) changes.push(rules == null ? "restored the default writing rules" : rules ? "edited the writing rules" : "removed all writing rules");
+      if (rules !== style.rules)
+        changes.push(rules == null ? "restored the default writing rules" : rules ? "edited the writing rules" : "removed all writing rules");
       style.rules = rules;
     }
     if (body.intro != null) {
@@ -407,7 +531,15 @@ export async function apiStyle(env, body, who) {
       if (style.examples.length >= MAX_EXAMPLES) bad(`Up to ${MAX_EXAMPLES} example replies. Delete some first.`);
       style.examples.push(item);
     }
-    await logChange(env, who, prev ? (prev.enabled !== item.enabled ? `${item.enabled ? "Turned on" : "Turned off"} example reply "${exName(item)}"` : `Edited example reply "${exName(item)}"`) : `Added example reply "${exName(item)}"`);
+    await logChange(
+      env,
+      who,
+      prev
+        ? prev.enabled !== item.enabled
+          ? `${item.enabled ? "Turned on" : "Turned off"} example reply "${exName(item)}"`
+          : `Edited example reply "${exName(item)}"`
+        : `Added example reply "${exName(item)}"`
+    );
   } else if (body.op === "delete") {
     const ids = new Set([].concat(body.ids || [], body.id || []).filter((x) => typeof x === "string"));
     const gone = style.examples.filter((e) => ids.has(e.id));
@@ -425,7 +557,8 @@ export async function apiStyle(env, body, who) {
       add.push(item);
     }
     if (!add.length) bad("No new replies to import (empty, or already in the list)");
-    if (style.examples.length + add.length > MAX_EXAMPLES) bad(`Up to ${MAX_EXAMPLES} example replies: you have ${style.examples.length}, this file adds ${add.length}. Untick some rows or delete old ones first.`);
+    if (style.examples.length + add.length > MAX_EXAMPLES)
+      bad(`Up to ${MAX_EXAMPLES} example replies: you have ${style.examples.length}, this file adds ${add.length}. Untick some rows or delete old ones first.`);
     style.examples.push(...add);
     await logChange(env, who, `Imported ${add.length} example replies`);
   } else bad("Unknown action");
@@ -450,7 +583,15 @@ export async function apiSnippets(env, body, who) {
       items.push(item);
     }
     saved = item;
-    await logChange(env, who, prev ? (prev.enabled !== item.enabled ? `${item.enabled ? "Turned on" : "Turned off"} snippet "${item.q}"` : `Edited snippet "${item.q}"`) : `Added snippet "${item.q}"`);
+    await logChange(
+      env,
+      who,
+      prev
+        ? prev.enabled !== item.enabled
+          ? `${item.enabled ? "Turned on" : "Turned off"} snippet "${item.q}"`
+          : `Edited snippet "${item.q}"`
+        : `Added snippet "${item.q}"`
+    );
   } else if (body.op === "delete") {
     const prev = items.find((s) => s.id === body.id);
     if (!prev) bad("Snippet not found");
@@ -466,7 +607,12 @@ export async function apiSnippets(env, body, who) {
     const now = Date.now();
     for (const s of hit) Object.assign(s, { enabled: on, upd: now, by: clip(who, 40) || s.by });
     changed = hit.map((s) => s.id);
-    if (hit.length) await logChange(env, who, hit.length === 1 ? `${on ? "Turned on" : "Turned off"} snippet "${hit[0].q}"` : `${on ? "Turned on" : "Turned off"} ${hit.length} snippets`);
+    if (hit.length)
+      await logChange(
+        env,
+        who,
+        hit.length === 1 ? `${on ? "Turned on" : "Turned off"} snippet "${hit[0].q}"` : `${on ? "Turned on" : "Turned off"} ${hit.length} snippets`
+      );
   } else if (body.op === "import") {
     const added = parseFaq(body.text || "", "import", who);
     if (!added.length) bad("No question and answer pairs found. Write each pair as Q: … then A: …, with a blank line between pairs.");
@@ -551,7 +697,8 @@ export async function apiKb(env, body, who) {
     case "addWeb": {
       const u = normWebUrl(body.url);
       if (!u) bad("Invalid link. It must start with https://");
-      if (new URL(u).origin === helpOrigin(env)) bad("Help center articles are already loaded (see the Help center tab). Add pages from other sites here, like your pricing page.");
+      if (new URL(u).origin === helpOrigin(env))
+        bad("Help center articles are already loaded (see the Help center tab). Add pages from other sites here, like your pricing page.");
       if (kbCfg.web.includes(u)) bad("This page is already in the list");
       if (kbCfg.web.length >= 20) bad("Up to 20 website pages");
       const page = await storePage(env, u).catch((e) => bad(`Couldn't load the page: ${e.message}`));
@@ -582,7 +729,11 @@ export async function apiKb(env, body, who) {
 const MAX_TEST_IMAGE_CHARS = 1400000; // khoảng 1 MB ảnh
 const testImages = (list) =>
   (Array.isArray(list) ? list : [])
-    .filter((u) => typeof u === "string" && (/^data:image\/(png|jpeg|webp|gif);base64,/.test(u.slice(0, 40)) ? u.length <= MAX_TEST_IMAGE_CHARS : HTTPS_LINK.test(u) && u.length <= 2000))
+    .filter(
+      (u) =>
+        typeof u === "string" &&
+        (/^data:image\/(png|jpeg|webp|gif);base64,/.test(u.slice(0, 40)) ? u.length <= MAX_TEST_IMAGE_CHARS : HTTPS_LINK.test(u) && u.length <= 2000)
+    )
     .slice(0, 3);
 const HTTPS_LINK = /^https:\/\/[^\s"'<>]+$/;
 
@@ -610,10 +761,28 @@ export async function apiTest(env, body) {
     r = await generateReply(env, msgs, { handedOff: !!body.handedOff, customer: cleanCustomer(body.customer) });
   } catch (e) {
     // AI hỏng: cho người thử thấy đúng câu khách thật sẽ nhận, kèm lý do
-    r = { reply: env.__fu.fallbackText, action: "handoff", category: "other", knowledge_gap: false, urgent: false, priority: null, sources: [], failed: e?.message || String(e) };
+    r = {
+      reply: env.__fu.fallbackText,
+      action: "handoff",
+      category: "other",
+      knowledge_gap: false,
+      urgent: false,
+      priority: null,
+      sources: [],
+      failed: e?.message || String(e),
+    };
   }
   const fu = env.__fu;
-  const feedback = r.action === "answer" && r.sources?.length > 0 && !body.handedOff && !r.urgent && !r.knowledge_gap && fu.feedback ? { text: fu.feedbackText, yes: fu.yesLabel, no: fu.noLabel, thanks: fu.thanksText, review: fu.review && !reviewProblem(fu) ? reviewMessage(fu, cfg(env, "PRODUCT_NAME")) : null } : null;
+  const feedback =
+    r.action === "answer" && r.sources?.length > 0 && !body.handedOff && !r.urgent && !r.knowledge_gap && fu.feedback
+      ? {
+          text: fu.feedbackText,
+          yes: fu.yesLabel,
+          no: fu.noLabel,
+          thanks: fu.thanksText,
+          review: fu.review && !reviewProblem(fu) ? reviewMessage(fu, cfg(env, "PRODUCT_NAME")) : null,
+        }
+      : null;
   // Đúng note team sẽ thấy trong Crisp khi bot vừa chuyển người (bot.js → handoffNote)
   const teamNote = r.action === "handoff" && !body.handedOff && env.__esc.note ? handoffNote(env, r, msgs.at(-1).content) : null;
   // ai: bên nào và model nào đã viết câu trả lời này (khung Test the bot ghi dưới câu trả lời)
@@ -657,15 +826,29 @@ export async function apiAnalytics(env, month) {
     }
   }
   return {
-    month, customers, involved: ids.length, resolved, confirmed, assumed: resolved - confirmed, handoff, abandoned,
-    people, peopleAfterHandoff, waiting, teamOnly, noReply: noBot.length - teamOnly,
+    month,
+    customers,
+    involved: ids.length,
+    resolved,
+    confirmed,
+    assumed: resolved - confirmed,
+    handoff,
+    abandoned,
+    people,
+    peopleAfterHandoff,
+    waiting,
+    teamOnly,
+    noReply: noBot.length - teamOnly,
     // Hai nhóm cộng lại đúng bằng số hội thoại của bot: bot lo trọn (không chuyển người, không ai trong team vào),
     // và cần người (có người trả lời, hoặc bot đã chuyển người và đang chờ team)
-    botAlone: ids.length - people - waiting, withPerson: people + waiting,
+    botAlone: ids.length - people - waiting,
+    withPerson: people + waiting,
     // Số liệu của tháng có từ trước khi bot ghi nhận việc người trong team trả lời: trang admin gọi apiAnalyticsPeople để đếm lại
     peoplePending: !s.hb && customers + ids.length > 0,
     feedback: { up: fbVals.filter((x) => x === "up").length, down: fbVals.filter((x) => x === "down").length },
-    bot: s.bot, days, classified: Object.keys(s.cls).length,
+    bot: s.bot,
+    days,
+    classified: Object.keys(s.cls).length,
     topics: Object.values(topics).sort((a, b) => b.conv - a.conv),
     usage: await loadUsage(env, month), // AI đã dùng trong tháng (usage.js)
   };
@@ -681,7 +864,11 @@ export async function apiAnalyticsPeople(env, body) {
   if (!/^\d{4}-\d{2}$/.test(body.month || "")) bad("Choose a month");
   const key = `stats:${body.month}`;
   const s = normMonth(await loadDoc(env, key, {}));
-  const todo = s.hb ? [] : sessionsOf(s).filter((id) => !s.human[id] && !s.hchk?.[id]).slice(0, PEOPLE_BATCH);
+  const todo = s.hb
+    ? []
+    : sessionsOf(s)
+        .filter((id) => !s.human[id] && !s.hchk?.[id])
+        .slice(0, PEOPLE_BATCH);
   const found = {}; // hội thoại đã xem → ngày người trong team trả lời lần đầu trong tháng (null = không có ai)
   let failed = false;
   const w = todo.length ? await knownWebsite(env) : null;
@@ -764,7 +951,11 @@ export async function apiLogUpdate(env, body, who = "") {
     const gone = [...new Set(hit.map((x) => x.sid).filter((sid) => sid && !left.has(sid)))];
     const nudges = await unscheduleFollowups(env, gone);
     const convs = gone.length;
-    await logChange(env, who, `Deleted ${hit.length} bot ${hit.length === 1 ? "reply" : "replies"} from Conversations${convs ? ` (${convs} whole conversation${convs === 1 ? "" : "s"})` : ""}`);
+    await logChange(
+      env,
+      who,
+      `Deleted ${hit.length} bot ${hit.length === 1 ? "reply" : "replies"} from Conversations${convs ? ` (${convs} whole conversation${convs === 1 ? "" : "s"})` : ""}`
+    );
     return { removed: hit.map((x) => x.id), nudges };
   }
   return { items: hit };
@@ -784,15 +975,31 @@ export async function apiSuggest(env, body) {
     input: [{ role: "user", content: items.map((x, i) => `${i + 1}. ${x.q.replace(/\s+/g, " ")}`).join("\n") }],
     schemaName: "gap_groups",
     schema: {
-      type: "object", additionalProperties: false, required: ["groups"],
-      properties: { groups: { type: "array", items: { type: "object", additionalProperties: false, required: ["title", "question", "items"], properties: { title: { type: "string" }, question: { type: "string" }, items: { type: "array", items: { type: "integer" } } } } } },
+      type: "object",
+      additionalProperties: false,
+      required: ["groups"],
+      properties: {
+        groups: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["title", "question", "items"],
+            properties: { title: { type: "string" }, question: { type: "string" }, items: { type: "array", items: { type: "integer" } } },
+          },
+        },
+      },
     },
     maxTokens: 8000,
     timeoutMs: 60000, // người dùng admin chờ được lâu hơn khách trong chat
   });
   const groups = (r.groups || [])
     .slice(0, 8)
-    .map((g) => ({ title: clip(g.title, 120), question: clip(g.question, 300), ids: [...new Set((g.items || []).map((n) => items[n - 1]?.id).filter(Boolean))] }))
+    .map((g) => ({
+      title: clip(g.title, 120),
+      question: clip(g.question, 300),
+      ids: [...new Set((g.items || []).map((n) => items[n - 1]?.id).filter(Boolean))],
+    }))
     .filter((g) => g.ids.length)
     .sort((a, b) => b.ids.length - a.ids.length);
   return { groups };
@@ -803,10 +1010,26 @@ const BACKUP_APP = "support-bot";
 const BACKUP_APPS = [BACKUP_APP, "transtore-bot"];
 
 export async function apiExport(env) {
-  const [settings, guidance, snippets, kb, tags, style] = await Promise.all(["cfg:settings", "cfg:guidance", "cfg:snippets", "cfg:kb", "cfg:tags", STYLE_KEY].map((k) => getJSON(env, k)));
-  const data = { app: BACKUP_APP, version: 4, exportedAt: new Date().toISOString(), settings: upgradeSettings(settings, env) || {}, guidance: guidance || [], snippets: snippets || [], tags: tags || null, style: normStyle(style), kb: { excluded: kb?.excluded || [], web: kb?.web || [], autoSync: autoSyncOf(kb) } };
+  const [settings, guidance, snippets, kb, tags, style] = await Promise.all(
+    ["cfg:settings", "cfg:guidance", "cfg:snippets", "cfg:kb", "cfg:tags", STYLE_KEY].map((k) => getJSON(env, k))
+  );
+  const data = {
+    app: BACKUP_APP,
+    version: 4,
+    exportedAt: new Date().toISOString(),
+    settings: upgradeSettings(settings, env) || {},
+    guidance: guidance || [],
+    snippets: snippets || [],
+    tags: tags || null,
+    style: normStyle(style),
+    kb: { excluded: kb?.excluded || [], web: kb?.web || [], autoSync: autoSyncOf(kb) },
+  };
   return new Response(JSON.stringify(data, null, 2), {
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "content-disposition": `attachment; filename="bot-backup-${localNow(env).month}.json"` },
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "content-disposition": `attachment; filename="bot-backup-${localNow(env).month}.json"`,
+    },
   });
 }
 
@@ -816,8 +1039,28 @@ export async function apiExport(env) {
    escalation = Escalation + Feedback & follow-up
    guidance, style, snippets, tags = đúng tên trang */
 export const RESTORE_SECTIONS = {
-  product: { label: "Product and knowledge sources", fields: ["product", "productDesc", "helpUrl", "helpSections", "helpPages", "helpSelector", "supportEmail"] },
-  bot: { label: "Bot settings", fields: ["botName", "language", "snippetMode", "mode", "businessHours", "daysOff", "utcOffset", "aiProvider", "model", "claudeModel", "sideModel", "claudeSideModel", "effort"] },
+  product: {
+    label: "Product and knowledge sources",
+    fields: ["product", "productDesc", "helpUrl", "helpSections", "helpPages", "helpSelector", "supportEmail"],
+  },
+  bot: {
+    label: "Bot settings",
+    fields: [
+      "botName",
+      "language",
+      "snippetMode",
+      "mode",
+      "businessHours",
+      "daysOff",
+      "utcOffset",
+      "aiProvider",
+      "model",
+      "claudeModel",
+      "sideModel",
+      "claudeSideModel",
+      "effort",
+    ],
+  },
   escalation: { label: "Escalation and follow-up", fields: [] },
   guidance: { label: "Guidance", fields: [] },
   style: { label: "Writing style", fields: [] },
@@ -865,12 +1108,18 @@ export async function apiImport(env, body, who) {
     writes.push(putJSON(env, "cfg:kb", kb));
   }
   if (has("guidance")) {
-    const guidance = (Array.isArray(d.guidance) ? d.guidance : []).slice(0, 60).map((g) => cleanGuidance(g, g?.by || who)).filter((g) => g.text);
+    const guidance = (Array.isArray(d.guidance) ? d.guidance : [])
+      .slice(0, 60)
+      .map((g) => cleanGuidance(g, g?.by || who))
+      .filter((g) => g.text);
     writes.push(putJSON(env, "cfg:guidance", guidance));
     done.push(`${guidance.length} guidance`);
   }
   if (has("snippets")) {
-    const snippets = (Array.isArray(d.snippets) ? d.snippets : []).slice(0, 300).map((s) => cleanSnippet(s, s?.by || who)).filter((s) => s.q && s.a);
+    const snippets = (Array.isArray(d.snippets) ? d.snippets : [])
+      .slice(0, 300)
+      .map((s) => cleanSnippet(s, s?.by || who))
+      .filter((s) => s.q && s.a);
     writes.push(putJSON(env, "cfg:snippets", snippets));
     done.push(`${snippets.length} snippets`);
   }

@@ -13,24 +13,39 @@ export async function readSheetFile(file) {
 
 /** CSV or tab-separated text (what Excel and Google Sheets put on the clipboard). Quoted cells may contain line breaks. */
 export function parseDelimited(text) {
-  text = String(text || "").replace(/^﻿/, "").replace(/\r\n?/g, "\n");
+  text = String(text || "")
+    .replace(/^﻿/, "")
+    .replace(/\r\n?/g, "\n");
   const first = text.split("\n", 1)[0];
   const count = (c) => first.split(c).length - 1;
   const d = count("\t") ? "\t" : count(";") > count(",") ? ";" : ",";
   const rows = [];
-  let row = [], cell = "", q = false;
+  let row = [],
+    cell = "",
+    q = false;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (q) {
-      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
-      else if (c === '"') q = false;
+      if (c === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (c === '"') q = false;
       else cell += c;
     } else if (c === '"' && cell === "") q = true;
-    else if (c === d) { row.push(cell); cell = ""; }
-    else if (c === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; }
-    else cell += c;
+    else if (c === d) {
+      row.push(cell);
+      cell = "";
+    } else if (c === "\n") {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+    } else cell += c;
   }
-  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  if (cell !== "" || row.length) {
+    row.push(cell);
+    rows.push(row);
+  }
   return rows.map((r) => r.map((x) => x.trim())).filter((r) => r.some(Boolean));
 }
 
@@ -49,7 +64,12 @@ function unzip(buf) {
   let p = u32(b, e + 16);
   const files = {};
   for (let i = 0; i < total && u32(b, p) === 0x02014b50; i++) {
-    const method = u16(b, p + 10), size = u32(b, p + 20), nameLen = u16(b, p + 28), extra = u16(b, p + 30), comment = u16(b, p + 32), local = u32(b, p + 42);
+    const method = u16(b, p + 10),
+      size = u32(b, p + 20),
+      nameLen = u16(b, p + 28),
+      extra = u16(b, p + 30),
+      comment = u16(b, p + 32),
+      local = u32(b, p + 42);
     const name = new TextDecoder().decode(b.subarray(p + 46, p + 46 + nameLen));
     files[name] = async () => {
       const start = local + 30 + u16(b, local + 26) + u16(b, local + 28);
@@ -65,7 +85,10 @@ function unzip(buf) {
 }
 
 const XML_ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-const unxml = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, k) => (k[0] === "#" ? String.fromCodePoint(k[1] === "x" || k[1] === "X" ? parseInt(k.slice(2), 16) : +k.slice(1)) : XML_ENT[k] ?? m));
+const unxml = (s) =>
+  s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, k) =>
+    k[0] === "#" ? String.fromCodePoint(k[1] === "x" || k[1] === "X" ? parseInt(k.slice(2), 16) : +k.slice(1)) : (XML_ENT[k] ?? m)
+  );
 const attrOf = (tag, a) => tag.match(new RegExp(`\\s${a}="([^"]*)"`))?.[1];
 // All <t> texts inside an element (a shared string or an inline string may be split in several runs)
 const texts = (xml) => [...xml.matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?t>|<(?:\w+:)?t\s*\/>/g)].map((m) => unxml(m[1] || "")).join("");
@@ -91,9 +114,11 @@ export async function readXlsx(buf) {
     for (const r of xml.matchAll(/<(?:\w+:)?row\b[^>]*?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g)) {
       const row = [];
       for (const c of (r[1] || "").matchAll(/<(?:\w+:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g)) {
-        const ref = attrOf(c[1], "r"), t = attrOf(c[1], "t"), inner = c[2] || "";
+        const ref = attrOf(c[1], "r"),
+          t = attrOf(c[1], "t"),
+          inner = c[2] || "";
         const v = inner.match(/<(?:\w+:)?v>([\s\S]*?)<\/(?:\w+:)?v>/)?.[1];
-        const val = t === "s" ? shared[+v] ?? "" : t === "inlineStr" ? texts(inner) : unxml(v ?? "");
+        const val = t === "s" ? (shared[+v] ?? "") : t === "inlineStr" ? texts(inner) : unxml(v ?? "");
         row[ref ? colIndex(ref) : row.length] = val.trim();
       }
       if (row.some(Boolean)) rows.push(Array.from(row, (x) => x ?? ""));
@@ -125,13 +150,18 @@ export function guessColumns(rows) {
   const avg = Array.from({ length: width }, (_, i) => rows.reduce((n, r) => n + String(r[i] || "").length, 0) / (rows.length || 1));
   const text = avg.indexOf(Math.max(...avg, 0));
   const others = avg.map((_, i) => i).filter((i) => i !== text && avg[i] > 0);
-  return { header: -1, group: others.length >= 2 ? others[0] : -1, situation: others.length >= 2 ? others[1] : others[0] ?? -1, text: Math.max(text, 0) };
+  return { header: -1, group: others.length >= 2 ? others[0] : -1, situation: others.length >= 2 ? others[1] : (others[0] ?? -1), text: Math.max(text, 0) };
 }
 
 /** Rows → items to import. Short notes and bare links start unticked: they are rarely replies. */
 export function toItems(rows, cols) {
   return rows
-    .map((r, i) => ({ i, group: cols.group >= 0 ? r[cols.group] || "" : "", situation: cols.situation >= 0 ? r[cols.situation] || "" : "", text: r[cols.text] || "" }))
+    .map((r, i) => ({
+      i,
+      group: cols.group >= 0 ? r[cols.group] || "" : "",
+      situation: cols.situation >= 0 ? r[cols.situation] || "" : "",
+      text: r[cols.text] || "",
+    }))
     .filter((x) => x.i !== cols.header && x.text.trim())
     .map((x) => ({ ...x, on: x.text.trim().length >= 40 && !/^\S+$/.test(x.text.trim()) && !/n[oộ]i b[oộ]|internal/i.test(`${x.group} ${x.situation}`) }));
 }

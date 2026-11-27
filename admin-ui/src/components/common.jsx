@@ -9,7 +9,12 @@ export const ACTIONS = { answer: ["Answered", "c-answer"], ask_info: ["Asked for
 /** Labels for one bot reply (conversation log or the Test panel) */
 export function Chips({ x }) {
   const out = [];
-  const chip = (cls, text, title) => out.push(<span key={out.length} className={`chip${cls ? ` ${cls}` : ""}`} title={title}>{text}</span>);
+  const chip = (cls, text, title) =>
+    out.push(
+      <span key={out.length} className={`chip${cls ? ` ${cls}` : ""}`} title={title}>
+        {text}
+      </span>
+    );
   if (x.act && ACTIONS[x.act]) chip(ACTIONS[x.act][1], ACTIONS[x.act][0]);
   if (x.pri === "P1" || x.pri === "P2") chip(x.pri === "P1" ? "c-urgent" : "c-gap", x.pri, `Priority: ${x.pri === "P1" ? "critical" : "high"}`);
   if (x.err) chip("c-urgent", "AI error", `The AI failed, so the customer got the backup reply: ${x.err}`);
@@ -72,7 +77,9 @@ export const crispUrl = (x) => `https://app.crisp.chat/website/${encodeURICompon
 export function srcInfo(s, S = get().S) {
   const sn = S.snippets.find((x) => x.id === s);
   if (sn) return { kind: "snippet", id: sn.id, title: sn.q };
-  const clean = String(s).replace(/[#?].*$/, "").replace(/\/$/, "");
+  const clean = String(s)
+    .replace(/[#?].*$/, "")
+    .replace(/\/$/, "");
   const a = S.kb.articles.find((x) => x.url.replace(/\/$/, "") === clean || (x.src === "help" && clean.endsWith(x.id.replace(/\/$/, ""))));
   if (a) return { kind: "article", id: a.id, url: a.url, title: a.title, off: a.off };
   if (/^https?:\/\//.test(s)) return { kind: "link", url: s, title: s.replace(/^https?:\/\//, "") };

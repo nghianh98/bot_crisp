@@ -23,8 +23,12 @@ export async function legacyTraining(env) {
 // "H: câu hỏi\nĐ: trả lời" (hoặc Q:/A:), các cặp cách nhau 1 dòng trống
 export function parseFaq(text, src = "import", who = "") {
   const out = [];
-  for (const block of String(text).replace(/\r/g, "").split(/\n\s*\n/)) {
-    let q = "", a = "", cur = null;
+  for (const block of String(text)
+    .replace(/\r/g, "")
+    .split(/\n\s*\n/)) {
+    let q = "",
+      a = "",
+      cur = null;
     for (const line of block.split("\n")) {
       const m = line.match(/^\s*(H|Q|Hỏi|Question|Đ|A|Trả lời|Answer)\s*[:：]\s*(.*)$/i);
       if (m) {

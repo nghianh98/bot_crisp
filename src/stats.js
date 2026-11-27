@@ -76,7 +76,13 @@ export async function readLog(env, month, migrate = true) {
   if (migrate && !log.legacy && env.KB) {
     const gaps = await getJSON(env, `gaps:${month}`, []); // báo cáo cũ: chỉ có trong KV
     if (Array.isArray(gaps) && gaps.length) {
-      const old = gaps.map((g, i) => ({ id: `g${i}${(Date.parse(g.at) || 0).toString(36)}`, t: Date.parse(g.at) || 0, q: clip(g.q, 300, true), gap: true, legacy: true }));
+      const old = gaps.map((g, i) => ({
+        id: `g${i}${(Date.parse(g.at) || 0).toString(36)}`,
+        t: Date.parse(g.at) || 0,
+        q: clip(g.q, 300, true),
+        gap: true,
+        legacy: true,
+      }));
       await updateDoc(env, key, (raw) => {
         log = asLog(raw);
         if (log.legacy) return undefined; // nơi khác vừa gộp xong

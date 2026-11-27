@@ -126,7 +126,10 @@ export default function Escalation() {
 
   return (
     <>
-      <Header title="Escalation" desc="Choose when the bot hands a conversation to the team, what it asks first, and how it behaves around a handoff. All wording on this page is yours to edit. Click Save to apply." />
+      <Header
+        title="Escalation"
+        desc="Choose when the bot hands a conversation to the team, what it asks first, and how it behaves around a handoff. All wording on this page is yours to edit. Click Save to apply."
+      />
       <section className="sec">
         <h2>The bot hands off when</h2>
         <div className="rows">
@@ -150,7 +153,9 @@ export default function Escalation() {
         <div className="rows" id="list-custom">
           {lineRows("custom", "No reasons of your own yet.")}
         </div>
-        <p className="note">With everything in this section off, the bot never hands off and always answers itself. The team can still reply in any conversation at any time.</p>
+        <p className="note">
+          With everything in this section off, the bot never hands off and always answers itself. The team can still reply in any conversation at any time.
+        </p>
       </section>
 
       <section className="sec">
@@ -160,7 +165,10 @@ export default function Escalation() {
             <Switch on={d.askInfo} label="Ask for details before handing off" onClick={() => up({ askInfo: !d.askInfo })} />
             <div className="grow">
               <p className="t">Ask the customer once before handing off</p>
-              <p className="sub">The bot asks for any missing details in one message, then hands off. It never asks for something your app already sends to Crisp. If the customer asks for a person, is angry or has a payment dispute, it hands off right away.</p>
+              <p className="sub">
+                The bot asks for any missing details in one message, then hands off. It never asks for something your app already sends to Crisp. If the
+                customer asks for a person, is angry or has a payment dispute, it hands off right away.
+              </p>
             </div>
           </div>
         </div>
@@ -170,7 +178,9 @@ export default function Escalation() {
             Add a detail
           </button>
         </div>
-        <p className="hint">What your team needs to start working on a case. Write each one the way the bot should ask for it. Never list passwords or card numbers.</p>
+        <p className="hint">
+          What your team needs to start working on a case. Write each one the way the bot should ask for it. Never list passwords or card numbers.
+        </p>
         <div className="rows" id="list-fields">
           {lineRows("fields", "No details listed: the bot hands off without asking.")}
         </div>
@@ -182,13 +192,21 @@ export default function Escalation() {
           {restoreLink("priority")}
         </div>
         <p className="hint">
-          The bot rates every conversation P1–P4 with your definitions. P1 always goes to a person right away; P1 and P2 get the <b>{sg.p1}</b> and <b>{sg.p2}</b> segments in Crisp.
+          The bot rates every conversation P1–P4 with your definitions. P1 always goes to a person right away; P1 and P2 get the <b>{sg.p1}</b> and{" "}
+          <b>{sg.p2}</b> segments in Crisp.
         </p>
         <div className="form">
           {Object.entries(M.priorityLevels).map(([k, name]) => (
             <div className="fr" key={k}>
               <label htmlFor={`pr_${k}`}>{name}</label>
-              <textarea className="in" id={`pr_${k}`} rows={2} maxLength={400} value={d.priority[k]} onChange={(e) => up({ priority: { ...d.priority, [k]: e.target.value } })} />
+              <textarea
+                className="in"
+                id={`pr_${k}`}
+                rows={2}
+                maxLength={400}
+                value={d.priority[k]}
+                onChange={(e) => up({ priority: { ...d.priority, [k]: e.target.value } })}
+              />
             </div>
           ))}
           <div className="fr">
@@ -209,7 +227,15 @@ export default function Escalation() {
           {restoreLink("upset")}
         </div>
         <p className="hint">How the bot talks to a customer who is angry or upset, one rule per line. Leave empty for no special rules.</p>
-        <textarea className="in" id="upset" rows={7} maxLength={M.maxRuleChars} spellCheck={false} value={d.upset} onChange={(e) => up({ upset: e.target.value })} />
+        <textarea
+          className="in"
+          id="upset"
+          rows={7}
+          maxLength={M.maxRuleChars}
+          spellCheck={false}
+          value={d.upset}
+          onChange={(e) => up({ upset: e.target.value })}
+        />
       </section>
 
       <section className="sec">
@@ -219,7 +245,10 @@ export default function Escalation() {
             <Switch on={d.note} label="Leave a note for the team" onClick={() => up({ note: !d.note })} />
             <div className="grow">
               <p className="t">Leave a private note when handing off</p>
-              <p className="sub">The bot adds a short brief to the conversation in Crisp: why it needs a person, what the customer needs, the details they gave, what's still missing and what to do first. Only the team sees it, never the customer. Try it in Test the bot.</p>
+              <p className="sub">
+                The bot adds a short brief to the conversation in Crisp: why it needs a person, what the customer needs, the details they gave, what's still
+                missing and what to do first. Only the team sees it, never the customer. Try it in Test the bot.
+              </p>
             </div>
           </div>
         </div>
@@ -232,7 +261,15 @@ export default function Escalation() {
             <label htmlFor="nx">
               What the note should include<small>Optional. Anything your team always wants to see.</small>
             </label>
-            <textarea className="in" id="nx" rows={3} maxLength={600} value={d.noteExtra} onChange={(e) => up({ noteExtra: e.target.value })} placeholder="For example: always include the customer's plan and the page where the problem happens." />
+            <textarea
+              className="in"
+              id="nx"
+              rows={3}
+              maxLength={600}
+              value={d.noteExtra}
+              onChange={(e) => up({ noteExtra: e.target.value })}
+              placeholder="For example: always include the customer's plan and the page where the problem happens."
+            />
           </div>
         </div>
       </section>
@@ -245,7 +282,13 @@ export default function Escalation() {
               <p className="t">The customer keeps messaging</p>
               <p className="sub">
                 Until someone on the team replies, the bot keeps answering, at most one message every{" "}
-                <select className="in inl" id="cd" aria-label="Minutes between bot messages after a handoff" value={d.cooldownMin} onChange={(e) => up({ cooldownMin: +e.target.value })}>
+                <select
+                  className="in inl"
+                  id="cd"
+                  aria-label="Minutes between bot messages after a handoff"
+                  value={d.cooldownMin}
+                  onChange={(e) => up({ cooldownMin: +e.target.value })}
+                >
                   {COOLDOWN_MIN.map((v) => (
                     <option key={v} value={v}>
                       {v} min
@@ -261,7 +304,13 @@ export default function Escalation() {
               <p className="t">The customer comes back later</p>
               <p className="sub">
                 A customer who writes again after a quiet period of{" "}
-                <select className="in inl" id="rh" aria-label="Quiet hours before a new chat" value={d.resetHours} onChange={(e) => up({ resetHours: +e.target.value })}>
+                <select
+                  className="in inl"
+                  id="rh"
+                  aria-label="Quiet hours before a new chat"
+                  value={d.resetHours}
+                  onChange={(e) => up({ resetHours: +e.target.value })}
+                >
                   {hours.map((v) => (
                     <option key={v} value={v}>
                       {v ? `${v} h` : "never"}
@@ -276,7 +325,8 @@ export default function Escalation() {
             <div className="grow">
               <p className="t">Marked in Crisp</p>
               <p className="sub">
-                The conversation gets the <b>{sg.handoff}</b> segment. When someone on the team replies, the bot goes quiet and adds <b>{sg.paused}</b>. Resolving the conversation turns the bot back on. Rename segments on the Tags page.
+                The conversation gets the <b>{sg.handoff}</b> segment. When someone on the team replies, the bot goes quiet and adds <b>{sg.paused}</b>.
+                Resolving the conversation turns the bot back on. Rename segments on the Tags page.
               </p>
             </div>
           </div>
@@ -286,7 +336,15 @@ export default function Escalation() {
           {restoreLink("waiting")}
         </div>
         <p className="hint">Rules for the bot's replies after a handoff, until the team answers. Leave empty for no special rules.</p>
-        <textarea className="in" id="waiting" rows={7} maxLength={M.maxRuleChars} spellCheck={false} value={d.waiting} onChange={(e) => up({ waiting: e.target.value })} />
+        <textarea
+          className="in"
+          id="waiting"
+          rows={7}
+          maxLength={M.maxRuleChars}
+          spellCheck={false}
+          value={d.waiting}
+          onChange={(e) => up({ waiting: e.target.value })}
+        />
       </section>
       <div className="savebar">
         <p className="meta">Changes reach real customers within about a minute.</p>

@@ -13,27 +13,66 @@ const MODES = [
   ["offline", "When team is offline", "The bot only replies when nobody on the team is online in Crisp."],
   ["always", "Always on", "The bot replies to every message, even when the team is online."],
 ];
-const EFFORT = [["off", "Off"], ["low", "Low (recommended)"], ["medium", "Medium"], ["high", "High (smartest, slowest)"]]; // the levels the bot accepts (config.js)
-const IMAGES = [["on", "The AI looks at them"], ["off", "Ignore them (the bot only sees the file name)"]];
+const EFFORT = [
+  ["off", "Off"],
+  ["low", "Low (recommended)"],
+  ["medium", "Medium"],
+  ["high", "High (smartest, slowest)"],
+]; // the levels the bot accepts (config.js)
+const IMAGES = [
+  ["on", "The AI looks at them"],
+  ["off", "Ignore them (the bot only sees the file name)"],
+];
 // The AI providers the bot can use (config.js → AI_PROVIDERS). Each keeps its own key and model; field = the setting that holds its model.
 const PROVIDERS = {
-  anthropic: { name: "Claude", tag: "by Anthropic", maker: "Anthropic", field: "claudeModel", sideField: "claudeSideModel", envVar: "ANTHROPIC_API_KEY", placeholder: "sk-ant-…", keysUrl: "https://platform.claude.com/settings/keys", keysText: "platform.claude.com/settings/keys", modelNote: "Only models that can reply in the structured format the bot needs are listed." },
-  openai: { name: "OpenAI", tag: "GPT models", maker: "OpenAI", field: "model", sideField: "sideModel", envVar: "OPENAI_API_KEY", placeholder: "sk-…", keysUrl: "https://platform.openai.com/api-keys", keysText: "platform.openai.com/api-keys", modelNote: "The bot needs one that supports the Responses API with structured output (most GPT models do)." },
+  anthropic: {
+    name: "Claude",
+    tag: "by Anthropic",
+    maker: "Anthropic",
+    field: "claudeModel",
+    sideField: "claudeSideModel",
+    envVar: "ANTHROPIC_API_KEY",
+    placeholder: "sk-ant-…",
+    keysUrl: "https://platform.claude.com/settings/keys",
+    keysText: "platform.claude.com/settings/keys",
+    modelNote: "Only models that can reply in the structured format the bot needs are listed.",
+  },
+  openai: {
+    name: "OpenAI",
+    tag: "GPT models",
+    maker: "OpenAI",
+    field: "model",
+    sideField: "sideModel",
+    envVar: "OPENAI_API_KEY",
+    placeholder: "sk-…",
+    keysUrl: "https://platform.openai.com/api-keys",
+    keysText: "platform.openai.com/api-keys",
+    modelNote: "The bot needs one that supports the Responses API with structured output (most GPT models do).",
+  },
 };
 const PROVIDER_IDS = Object.keys(PROVIDERS);
 const setModels = (id, v) => set((s) => ({ models: { ...s.models, [id]: v } }));
 
 /** "Mon-Fri 08:00-18:00" → { days: Set of 0..6, open, close } */
 export function parseBH(s) {
-  const m = String(s || "").trim().match(/^([A-Za-z,\- ]+)\s+(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/);
+  const m = String(s || "")
+    .trim()
+    .match(/^([A-Za-z,\- ]+)\s+(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/);
   if (!m) return null;
   const idx = (x) => DAYS.findIndex((d) => d.toLowerCase() === x.trim().slice(0, 3).toLowerCase());
   const days = new Set();
-  for (const part of m[1].split(",").map((x) => x.trim()).filter(Boolean)) {
+  for (const part of m[1]
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean)) {
     const [a, b] = part.split("-").map(idx);
     if (a < 0 || b === -1) return null;
     if (b === undefined) days.add(a);
-    else for (let d = a; ; d = (d + 1) % 7) { days.add(d); if (d === b) break; }
+    else
+      for (let d = a; ; d = (d + 1) % 7) {
+        days.add(d);
+        if (d === b) break;
+      }
   }
   return { days, open: `${pad(m[2])}:${m[3]}`, close: `${pad(m[4])}:${m[5]}` };
 }
@@ -45,7 +84,10 @@ export function buildBH(days, open, close) {
   let start = ds[0];
   let prev = ds[0];
   for (const d of [...ds.slice(1), 99]) {
-    if (d === prev + 1) { prev = d; continue; }
+    if (d === prev + 1) {
+      prev = d;
+      continue;
+    }
     parts.push(start === prev ? DAYS[start] : `${DAYS[start]}-${DAYS[prev]}`);
     start = prev = d;
   }
@@ -57,9 +99,19 @@ const teamDate = (offset, add = 0) => new Date(Date.now() + (Number(offset) || 0
 const DAY = 86400000;
 const dateMs = (date) => Date.parse(`${date}T00:00:00Z`);
 /** "2026-12-24" → "Thu 24 Dec" */
-const dayLabel = (date) => new Date(dateMs(date)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
+const dayLabel = (date) =>
+  new Date(dateMs(date)).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
 /** Saved days off ("2026-12-24,2026-12-25") that aren't over yet, oldest first */
-const upcomingOff = (saved, offset) => [...new Set(String(saved || "").split(",").map((x) => x.trim()))].filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x) && x >= teamDate(offset)).sort();
+const upcomingOff = (saved, offset) =>
+  [
+    ...new Set(
+      String(saved || "")
+        .split(",")
+        .map((x) => x.trim())
+    ),
+  ]
+    .filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x) && x >= teamDate(offset))
+    .sort();
 /** Dates next to each other become one stretch: ["…-24", "…-25", "…-28"] → [["…-24", "…-25"], ["…-28"]] */
 function stretches(dates) {
   const out = [];
@@ -96,8 +148,14 @@ function draftOf(S) {
     claudeModel: s.claudeModel,
     sideModel: s.sideModel || "",
     claudeSideModel: s.claudeSideModel || "",
-    effort: pick(EFFORT.map((e) => e[0]), s.effort),
-    customerImages: pick(IMAGES.map((e) => e[0]), s.customerImages),
+    effort: pick(
+      EFFORT.map((e) => e[0]),
+      s.effort
+    ),
+    customerImages: pick(
+      IMAGES.map((e) => e[0]),
+      s.customerImages
+    ),
   };
 }
 
@@ -182,7 +240,15 @@ function SideModelBox({ id, value, onChange }) {
   }
   return (
     <div className="copy" style={{ maxWidth: 460 }}>
-      <input className="in" id={`sm-${id}`} value={value} onChange={(e) => onChange(e.target.value)} maxLength={60} spellCheck={false} placeholder="Same as the main model" />
+      <input
+        className="in"
+        id={`sm-${id}`}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        maxLength={60}
+        spellCheck={false}
+        placeholder="Same as the main model"
+      />
     </div>
   );
 }
@@ -329,7 +395,17 @@ function ProviderCard({ id, d, setD }) {
                 <KeyStatus id={id} warn={inUse || picked} />
               </p>
               <div className="copy">
-                <input className="in" id={`ak-${id}`} type="password" autoComplete="off" spellCheck={false} maxLength={300} value={key} onChange={(e) => setKey(e.target.value)} placeholder={ai.from ? "Paste a new key to replace it" : P.placeholder} />
+                <input
+                  className="in"
+                  id={`ak-${id}`}
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={300}
+                  value={key}
+                  onChange={(e) => setKey(e.target.value)}
+                  placeholder={ai.from ? "Paste a new key to replace it" : P.placeholder}
+                />
                 <Btn className="btn" onClick={saveProviderKey}>
                   Save key
                 </Btn>
@@ -348,7 +424,16 @@ function ProviderCard({ id, d, setD }) {
                         Workspace ID
                       </label>
                       <div className="copy">
-                        <input className="in" id="wsid" value={ws} onChange={(e) => setWs(e.target.value)} maxLength={80} spellCheck={false} placeholder="wrkspc_…" aria-describedby="wsHint" />
+                        <input
+                          className="in"
+                          id="wsid"
+                          value={ws}
+                          onChange={(e) => setWs(e.target.value)}
+                          maxLength={80}
+                          spellCheck={false}
+                          placeholder="wrkspc_…"
+                          aria-describedby="wsHint"
+                        />
                         {ai.from === "admin" ? (
                           <Btn className="btn" onClick={saveWorkspace}>
                             Save workspace
@@ -356,7 +441,8 @@ function ProviderCard({ id, d, setD }) {
                         ) : null}
                       </div>
                       <p className="meta" id="wsHint">
-                        Only for a key that works in several workspaces: Claude then has to be told which one to use. The ID is in Claude Console → Workspaces. Leave it empty for a key created for one workspace.
+                        Only for a key that works in several workspaces: Claude then has to be told which one to use. The ID is in Claude Console → Workspaces.
+                        Leave it empty for a key created for one workspace.
                         {ai.from === "admin" ? "" : " It is saved together with the key."}
                       </p>
                     </>
@@ -367,7 +453,12 @@ function ProviderCard({ id, d, setD }) {
                   )}
                 </div>
               )}
-              {id === "anthropic" ? <p className="note">For a bot the whole team relies on, a service account key is safer than a personal key: a personal key stops working when its owner leaves the Claude organization. A key with an expiry date stops the bot on that date.</p> : null}
+              {id === "anthropic" ? (
+                <p className="note">
+                  For a bot the whole team relies on, a service account key is safer than a personal key: a personal key stops working when its owner leaves the
+                  Claude organization. A key with an expiry date stops the bot on that date.
+                </p>
+              ) : null}
             </div>
           </div>
           <div className="fr">
@@ -381,7 +472,11 @@ function ProviderCard({ id, d, setD }) {
           </div>
           <div className="fr">
             <label htmlFor={`sm-${id}`}>
-              Model for small tasks<small>Picking the help center articles for a question and tagging a resolved chat. These are short and need no thinking, so a small, cheap model does them well. Replies to customers always use the model above.</small>
+              Model for small tasks
+              <small>
+                Picking the help center articles for a question and tagging a resolved chat. These are short and need no thinking, so a small, cheap model does
+                them well. Replies to customers always use the model above.
+              </small>
             </label>
             <div>
               <SideModelBox id={id} value={d[P.sideField]} onChange={(v) => setD((cur) => ({ ...cur, [P.sideField]: v }))} />
@@ -431,11 +526,20 @@ function RestoreDialog({ data }) {
       <div className="checks" id="impParts" style={{ gridTemplateColumns: "1fr" }}>
         {Object.entries(parts).map(([k, label]) => (
           <label className="chk" key={k}>
-            <input type="checkbox" value={k} checked={ticked.includes(k)} onChange={(e) => setTicked(e.target.checked ? [...ticked, k] : ticked.filter((x) => x !== k))} /> {label}
+            <input
+              type="checkbox"
+              value={k}
+              checked={ticked.includes(k)}
+              onChange={(e) => setTicked(e.target.checked ? [...ticked, k] : ticked.filter((x) => x !== k))}
+            />{" "}
+            {label}
           </label>
         ))}
       </div>
-      <p className="note">Setting up a bot for another product? Tick everything except "Product and knowledge sources" and "Snippets" to bring over only how the bot behaves. Download a backup of the current setup first.</p>
+      <p className="note">
+        Setting up a bot for another product? Tick everything except "Product and knowledge sources" and "Snippets" to bring over only how the bot behaves.
+        Download a backup of the current setup first.
+      </p>
     </Modal>
   );
 }
@@ -515,7 +619,11 @@ export default function Settings() {
       productDesc: d.productDesc.trim(),
       helpUrl: d.helpUrl.trim().replace(/\/+$/, ""),
       helpSections: d.helpSections.trim(),
-      helpPages: d.helpPages.split("\n").map((l) => l.trim()).filter(Boolean).join("\n"),
+      helpPages: d.helpPages
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .join("\n"),
       helpSelector: d.helpSelector.trim(),
       aiProvider: d.aiProvider,
       model: d.model.trim() || s.model, // an emptied model box keeps the saved model
@@ -530,7 +638,13 @@ export default function Settings() {
     setS(r);
     setD(draftOf({ ...S, ...r }));
     if (switched) setS(await api("/api/state")); // the "AI key" line under Secret keys follows the provider
-    toast(r.helpSync ? "Settings saved. The help center is syncing again: see progress on the Knowledge page." : switched ? `Settings saved. The bot now answers with ${PROVIDERS[d.aiProvider].name}: try it in Test the bot.` : "Settings saved");
+    toast(
+      r.helpSync
+        ? "Settings saved. The help center is syncing again: see progress on the Knowledge page."
+        : switched
+          ? `Settings saved. The bot now answers with ${PROVIDERS[d.aiProvider].name}: try it in Test the bot.`
+          : "Settings saved"
+    );
   };
   const copyHook = async () => {
     try {
@@ -557,9 +671,7 @@ export default function Settings() {
             <input className="in" id="bn" value={d.botName} onChange={up("botName")} maxLength={40} />
           </div>
           <div className="fr">
-            <label htmlFor="lg">
-              Reply language{src("language")}
-            </label>
+            <label htmlFor="lg">Reply language{src("language")}</label>
             <select className="in" id="lg" value={d.language} onChange={up("language")}>
               <option value="English">Always reply in English</option>
               <option value="auto">Match the customer's language</option>
@@ -594,35 +706,60 @@ export default function Settings() {
           </div>
           <div className="fr">
             <label htmlFor="pd">
-              About the product<small>What it does and who the customers are, plus anything the bot must always know. The bot reads this before every reply.</small>
+              About the product
+              <small>What it does and who the customers are, plus anything the bot must always know. The bot reads this before every reply.</small>
               {src("productDesc")}
             </label>
-            <textarea className="in" id="pd" rows={4} maxLength={1000} value={d.productDesc} onChange={up("productDesc")} placeholder="My App helps … Customers are …" />
+            <textarea
+              className="in"
+              id="pd"
+              rows={4}
+              maxLength={1000}
+              value={d.productDesc}
+              onChange={up("productDesc")}
+              placeholder="My App helps … Customers are …"
+            />
           </div>
           <div className="fr">
             <label htmlFor="hu">
-              Help center link<small>The bot reads every article listed in the site's sitemap (found automatically). Leave empty if you don't have a help center yet.</small>
+              Help center link
+              <small>The bot reads every article listed in the site's sitemap (found automatically). Leave empty if you don't have a help center yet.</small>
               {src("helpUrl")}
             </label>
             <input className="in" id="hu" type="url" value={d.helpUrl} onChange={up("helpUrl")} maxLength={200} placeholder="https://help.example.com" />
           </div>
           <div className="fr">
             <label htmlFor="hs">
-              Help center sections<small>Only read articles under these paths, separated by commas (for example docs,faq). Leave empty to read the whole site.</small>
+              Help center sections
+              <small>Only read articles under these paths, separated by commas (for example docs,faq). Leave empty to read the whole site.</small>
               {src("helpSections")}
             </label>
             <input className="in" id="hs" value={d.helpSections} onChange={up("helpSections")} maxLength={200} placeholder="docs,faq" />
           </div>
           <div className="fr">
             <label htmlFor="hp">
-              Help center pages<small>Optional. One article link per line. Use it when the help center has no sitemap, or to add articles the sitemap misses.</small>
+              Help center pages
+              <small>Optional. One article link per line. Use it when the help center has no sitemap, or to add articles the sitemap misses.</small>
               {src("helpPages")}
             </label>
-            <textarea className="in" id="hp" rows={3} maxLength={40000} spellCheck={false} value={d.helpPages} onChange={up("helpPages")} placeholder="https://help.example.com/articles/getting-started" />
+            <textarea
+              className="in"
+              id="hp"
+              rows={3}
+              maxLength={40000}
+              spellCheck={false}
+              value={d.helpPages}
+              onChange={up("helpPages")}
+              placeholder="https://help.example.com/articles/getting-started"
+            />
           </div>
           <div className="fr">
             <label htmlFor="hc">
-              Article content area<small>Advanced, optional. The bot finds the article text by itself on most help centers. If it picks up menus or misses text, enter the CSS selector of the article body, for example .article-body.</small>
+              Article content area
+              <small>
+                Advanced, optional. The bot finds the article text by itself on most help centers. If it picks up menus or misses text, enter the CSS selector
+                of the article body, for example .article-body.
+              </small>
               {src("helpSelector")}
             </label>
             <input className="in" id="hc" value={d.helpSelector} onChange={up("helpSelector")} maxLength={120} spellCheck={false} placeholder=".article-body" />
@@ -673,14 +810,20 @@ export default function Settings() {
               ) : team ? (
                 <p className="teamnow" id="bhx">
                   <span className={`dot${team.open ? "" : " off"}`} aria-hidden="true" />
-                  {team.open ? "Right now: within working hours." : `Right now: ${team.dayOff ? "day off" : "outside working hours"}. The bot tells customers the team is back ${team.at}.`}
+                  {team.open
+                    ? "Right now: within working hours."
+                    : `Right now: ${team.dayOff ? "day off" : "outside working hours"}. The bot tells customers the team is back ${team.at}.`}
                 </p>
               ) : null}
             </div>
           </div>
           <div className="fr">
             <div className="lb">
-              Days off<small>Dates the team doesn't work, like a public holiday or a sudden day off. On those dates the bot treats the whole day as outside working hours. Past dates remove themselves.</small>
+              Days off
+              <small>
+                Dates the team doesn't work, like a public holiday or a sudden day off. On those dates the bot treats the whole day as outside working hours.
+                Past dates remove themselves.
+              </small>
               {src("daysOff")}
             </div>
             <div>
@@ -688,15 +831,37 @@ export default function Settings() {
                 <button type="button" className="btn" disabled={d.daysOff.includes(today)} onClick={act(() => addOff([today]))}>
                   Off today
                 </button>
-                <button type="button" className="btn" disabled={d.daysOff.includes(teamDate(d.utcOffset, 1))} onClick={act(() => addOff([teamDate(d.utcOffset, 1)]))}>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={d.daysOff.includes(teamDate(d.utcOffset, 1))}
+                  onClick={act(() => addOff([teamDate(d.utcOffset, 1)]))}
+                >
                   Off tomorrow
                 </button>
               </div>
               <div className="times">
                 <label htmlFor="dof">Other dates: from</label>
-                <input className="in" type="date" id="dof" style={{ width: "auto" }} min={today} value={off.from} onChange={(e) => setOff({ ...off, from: e.target.value })} />
+                <input
+                  className="in"
+                  type="date"
+                  id="dof"
+                  style={{ width: "auto" }}
+                  min={today}
+                  value={off.from}
+                  onChange={(e) => setOff({ ...off, from: e.target.value })}
+                />
                 <label htmlFor="dot">to</label>
-                <input className="in" type="date" id="dot" style={{ width: "auto" }} min={off.from || today} value={off.to} onChange={(e) => setOff({ ...off, to: e.target.value })} aria-describedby="doth" />
+                <input
+                  className="in"
+                  type="date"
+                  id="dot"
+                  style={{ width: "auto" }}
+                  min={off.from || today}
+                  value={off.to}
+                  onChange={(e) => setOff({ ...off, to: e.target.value })}
+                  aria-describedby="doth"
+                />
                 <button type="button" className="btn" onClick={act(addRange)}>
                   Add
                 </button>
@@ -710,7 +875,11 @@ export default function Settings() {
                     <span className="chip" key={g[0]}>
                       {g.length > 1 ? `${dayLabel(g[0])} to ${dayLabel(g.at(-1))} (${g.length} days)` : dayLabel(g[0])}
                       {g.includes(today) ? " · today" : ""}
-                      <button type="button" onClick={() => dropOff(g)} aria-label={`Remove ${g.length > 1 ? `${dayLabel(g[0])} to ${dayLabel(g.at(-1))}` : dayLabel(g[0])}`}>
+                      <button
+                        type="button"
+                        onClick={() => dropOff(g)}
+                        aria-label={`Remove ${g.length > 1 ? `${dayLabel(g[0])} to ${dayLabel(g.at(-1))}` : dayLabel(g[0])}`}
+                      >
                         ✕
                       </button>
                     </span>
@@ -734,7 +903,9 @@ export default function Settings() {
       </section>
       <section className="sec">
         <h2>AI</h2>
-        <p className="hint">Choose which AI writes the bot's replies. Each one keeps its own key and model, so you can switch, and switch back, without setting anything up again.</p>
+        <p className="hint">
+          Choose which AI writes the bot's replies. Each one keeps its own key and model, so you can switch, and switch back, without setting anything up again.
+        </p>
         <div className="provs" role="radiogroup" aria-label="AI that writes the replies">
           {PROVIDER_IDS.map((id) => (
             <ProviderCard key={id} id={id} d={d} setD={setD} />
@@ -743,7 +914,12 @@ export default function Settings() {
         <div className="form" style={{ marginTop: 10 }}>
           <div className="fr">
             <label htmlFor="ef">
-              Reasoning effort<small>How long the AI thinks before it answers. Higher is smarter on hard questions and slower. High needs "Long thinking time" to be ready (see Status below); without it the bot uses Medium.{d.aiProvider === "anthropic" ? " Claude always thinks a little before it answers, so Off works like Low." : ""}</small>
+              Reasoning effort
+              <small>
+                How long the AI thinks before it answers. Higher is smarter on hard questions and slower. High needs "Long thinking time" to be ready (see
+                Status below); without it the bot uses Medium.
+                {d.aiProvider === "anthropic" ? " Claude always thinks a little before it answers, so Off works like Low." : ""}
+              </small>
             </label>
             <select className="in" id="ef" style={{ width: "auto" }} value={d.effort} onChange={up("effort")}>
               {EFFORT.map(([v, l]) => (
@@ -755,7 +931,11 @@ export default function Settings() {
           </div>
           <div className="fr">
             <label htmlFor="ci">
-              Images from customers<small>Screenshots and photos customers send in the chat. The AI looks at the newest few with each reply, which adds a little AI cost per image. Try it with "Attach a screenshot" in Test the bot.</small>
+              Images from customers
+              <small>
+                Screenshots and photos customers send in the chat. The AI looks at the newest few with each reply, which adds a little AI cost per image. Try it
+                with "Attach a screenshot" in Test the bot.
+              </small>
             </label>
             <select className="in" id="ci" style={{ width: "auto" }} value={d.customerImages} onChange={up("customerImages")}>
               {IMAGES.map(([v, l]) => (
@@ -813,7 +993,11 @@ export default function Settings() {
         <div className="form">
           <div className="fr">
             <div className="lb">
-              All bot settings<small>Snippets, guidance, writing style, escalation, tags, settings and the list of articles that are off. When restoring you choose which parts to bring back, so one bot's setup can start another product's bot.</small>
+              All bot settings
+              <small>
+                Snippets, guidance, writing style, escalation, tags, settings and the list of articles that are off. When restoring you choose which parts to
+                bring back, so one bot's setup can start another product's bot.
+              </small>
             </div>
             <div className="toolbar" style={{ margin: 0 }}>
               <a className="btn" href="/api/export" download>

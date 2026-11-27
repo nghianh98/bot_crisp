@@ -71,7 +71,11 @@ export function claimDue(q, now, max) {
     .slice(0, max);
   let changed = due.length > 0;
   for (const [sid] of due) delete rest[sid];
-  for (const [sid, e] of Object.entries(rest)) if (now - (e.from || 0) > 8 * 86400000) { delete rest[sid]; changed = true; }
+  for (const [sid, e] of Object.entries(rest))
+    if (now - (e.from || 0) > 8 * 86400000) {
+      delete rest[sid];
+      changed = true;
+    }
   return [due, rest, changed];
 }
 
@@ -136,7 +140,11 @@ export async function processFollowups(env, { reply } = {}) {
     await updateDoc(env, QUEUE, (q2) => {
       q2 ||= {};
       let added = false;
-      for (const [sid, e] of Object.entries(later)) if (!q2[sid]) { q2[sid] = e; added = true; }
+      for (const [sid, e] of Object.entries(later))
+        if (!q2[sid]) {
+          q2[sid] = e;
+          added = true;
+        }
       return added ? q2 : undefined;
     });
   }

@@ -86,7 +86,15 @@ export const terms = (s) =>
 export function pickExamples(examples, history, n = EXAMPLES_PER_REPLY) {
   const on = (examples || []).filter((e) => e.enabled && e.text);
   if (on.length <= n) return on;
-  const q = new Set(terms((history || []).filter((h) => h.role === "user").slice(-3).map((h) => h.content).join(" ")));
+  const q = new Set(
+    terms(
+      (history || [])
+        .filter((h) => h.role === "user")
+        .slice(-3)
+        .map((h) => h.content)
+        .join(" ")
+    )
+  );
   const scored = on.map((e, i) => {
     const head = new Set(terms(`${e.group} ${e.situation}`));
     const body = new Set(terms(e.text));
@@ -95,10 +103,16 @@ export function pickExamples(examples, history, n = EXAMPLES_PER_REPLY) {
     return { e, i, s };
   });
   scored.sort((a, b) => b.s - a.s || a.i - b.i);
-  return scored.slice(0, n).sort((a, b) => a.i - b.i).map((x) => x.e);
+  return scored
+    .slice(0, n)
+    .sort((a, b) => a.i - b.i)
+    .map((x) => x.e);
 }
 
-const attr = (s) => String(s || "").replace(/["<>\n]/g, " ").trim();
+const attr = (s) =>
+  String(s || "")
+    .replace(/["<>\n]/g, " ")
+    .trim();
 
 /** Phần prompt chứa câu mẫu (đặt sau phần cố định để giữ prompt cache). Chỉ dặn cách dùng, không thêm văn phong nào. */
 export function examplesBlock(product, examples) {

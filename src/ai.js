@@ -31,8 +31,15 @@ export const replySchema = (keys, { brief = false, gaps = false } = {}) => {
       urgent: { type: "boolean", description: "true when the conversation is urgent, as defined in the instructions" },
       priority: { type: "string", enum: ["P1", "P2", "P3", "P4"], description: "How serious the customer's issue is (P1 critical … P4 low)" },
       sources: { type: "array", items: { type: "string" }, description: "ids of the snippets and urls of the articles used for this reply" },
-      solved: { type: "boolean", description: "true only when the customer's latest message just confirms their question is answered or their problem is fixed, or thanks you for the help, and asks nothing else" },
-      review_ok: { type: "boolean", description: "true only when, reading the whole conversation, this is a good moment to ask the customer for feedback; false when in doubt" },
+      solved: {
+        type: "boolean",
+        description:
+          "true only when the customer's latest message just confirms their question is answered or their problem is fixed, or thanks you for the help, and asks nothing else",
+      },
+      review_ok: {
+        type: "boolean",
+        description: "true only when, reading the whole conversation, this is a good moment to ask the customer for feedback; false when in doubt",
+      },
       questions: {
         type: "array",
         description: "Every separate question or request in the customer's latest messages, in the order they asked",
@@ -55,22 +62,39 @@ export const replySchema = (keys, { brief = false, gaps = false } = {}) => {
   }
   if (gaps) {
     s.required.push("gap_repeat");
-    s.properties.gap_repeat = { type: "integer", description: "Number of the open_gaps item this reply continues; 0 when it is a different issue or knowledge_gap is false" };
+    s.properties.gap_repeat = {
+      type: "integer",
+      description: "Number of the open_gaps item this reply continues; 0 when it is a different issue or knowledge_gap is false",
+    };
   }
   return s;
 };
 
-export const tagList = (env) => env.__tags.items.filter((t) => t.enabled).map((t) => `- ${t.key}: ${t.desc.replace(/\s+/g, " ")}`).join("\n");
+export const tagList = (env) =>
+  env.__tags.items
+    .filter((t) => t.enabled)
+    .map((t) => `- ${t.key}: ${t.desc.replace(/\s+/g, " ")}`)
+    .join("\n");
 
 export function actionRules(env) {
   const e = env.__esc;
   const email = cfg(env, "SUPPORT_EMAIL");
   // Lý do chuyển người: các lý do có sẵn đang bật + lý do team tự thêm (Escalation)
-  const reasons = [...Object.keys(TRIGGERS).filter((k) => e.triggers[k]).map((k) => TRIGGERS[k].prompt), ...e.custom.filter((c) => c.enabled).map((c) => c.text.replace(/[.;]+$/, ""))];
+  const reasons = [
+    ...Object.keys(TRIGGERS)
+      .filter((k) => e.triggers[k])
+      .map((k) => TRIGGERS[k].prompt),
+    ...e.custom.filter((c) => c.enabled).map((c) => c.text.replace(/[.;]+$/, "")),
+  ];
   // Thông tin cần hỏi trước khi chuyển: danh sách của team (Escalation)
   const fields = e.fields.filter((f) => f.enabled).map((f) => f.text);
   const askInfo = e.askInfo && fields.length > 0;
-  const immediate = [e.triggers.askHuman && "insists on a human", e.triggers.angry && "is angry", e.triggers.billing && "has a refund or billing dispute", e.triggers.sensitive && "raises a security, privacy or legal issue"].filter(Boolean);
+  const immediate = [
+    e.triggers.askHuman && "insists on a human",
+    e.triggers.angry && "is angry",
+    e.triggers.billing && "has a refund or billing dispute",
+    e.triggers.sensitive && "raises a security, privacy or legal issue",
+  ].filter(Boolean);
   const lines = ['Choose "action":'];
   lines.push(
     '- "answer": the snippets or help center articles answer the question.' +
@@ -106,7 +130,9 @@ export function actionRules(env) {
     '- "knowledge_gap": true when the snippets and help center do not contain what the customer asked.',
     `- "urgent": true when ${e.urgent}`,
     `- "priority": how serious the customer's issue is, judged from the whole conversation:
-${Object.entries(PRIORITY_LEVELS).map(([k, name]) => `  ${name}: ${e.priority[k]}`).join("\n")}
+${Object.entries(PRIORITY_LEVELS)
+  .map(([k, name]) => `  ${name}: ${e.priority[k]}`)
+  .join("\n")}
   Raise it one level when the customer says it's urgent, has asked about the same issue before and is still waiting, or the problem is getting worse. \
 When unsure between two levels, choose the higher one.\
 ${reasons.length ? " A P1 issue always needs a human: hand off right away (you may ask for a missing detail in the same message)." : ""}`,
@@ -197,7 +223,11 @@ export async function buildInstructions(env, style = null, knowledge = null) {
 //   tail: bài thêm cho câu hỏi này, đóng </help_center>, danh sách bài chưa đưa (đổi theo từng câu, không cache);
 //   team: câu về giờ làm việc của team, đổi theo giờ, luôn nằm sau để không làm hỏng cache của phần trên.
 export async function buildInstructionParts(env, style = null, knowledge = null) {
-  const [{ guidance, snippets }, kbAll, st] = await Promise.all([getTraining(env), knowledge || !env.KB ? null : env.KB.get("kb:text"), style || getStyle(env)]);
+  const [{ guidance, snippets }, kbAll, st] = await Promise.all([
+    getTraining(env),
+    knowledge || !env.KB ? null : env.KB.get("kb:text"),
+    style || getStyle(env),
+  ]);
   style = st;
   const kb = knowledge ? knowledge.text : kbAll;
   const rules = rulesOf(style).trim(); // luật viết của team (admin → Writing style), không viết cứng trong code
@@ -222,12 +252,20 @@ Answering:
 
 ${snippetRules(product, allExact, someExact)}
 
-${rules ? `Writing rules from the ${product} team (how every reply looks):
+${
+  rules
+    ? `Writing rules from the ${product} team (how every reply looks):
 ${rules}
 
-` : ""}${style.intro ? `In your first reply of a conversation, introduce yourself as: ${style.intro}. Don't repeat it in later replies.
+`
+    : ""
+}${
+    style.intro
+      ? `In your first reply of a conversation, introduce yourself as: ${style.intro}. Don't repeat it in later replies.
 
-` : ""}The chat widget shows plain text with line breaks and does NOT render markdown: never use markdown symbols (no **, no #, no tables, no bullet "-" or "*").
+`
+      : ""
+  }The chat widget shows plain text with line breaks and does NOT render markdown: never use markdown symbols (no **, no #, no tables, no bullet "-" or "*").
 
 Other rules:
 - Refer to menus, pages and buttons exactly as written in the articles.
@@ -256,7 +294,8 @@ If the team needs access to the customer's account and neither the team's guidan
   const upset = upsetRules(env.__esc).trim();
   if (upset) s += `\n\nUpset or angry customers:\n${upset}`;
 
-  if (sn.length) s += `\n\n<snippets>\n${sn.map((x) => `<snippet id="${x.id}"${someExact && x.exact ? ' exact="true"' : ""}>\nQ: ${x.q}\nA: ${x.a}\n</snippet>`).join("\n")}\n</snippets>`;
+  if (sn.length)
+    s += `\n\n<snippets>\n${sn.map((x) => `<snippet id="${x.id}"${someExact && x.exact ? ' exact="true"' : ""}>\nQ: ${x.q}\nA: ${x.a}\n</snippet>`).join("\n")}\n</snippets>`;
   // Cloudflare che email trên help center thành "[email protected]" → thay bằng SUPPORT_EMAIL
   const noMail = (t) => (t?.trim() ? t.replace(/\[email[\s ]*protected\]/gi, email || `the ${product} support email`) : "");
   const kbText = noMail(kb);
@@ -285,7 +324,8 @@ export const callAI = (env, req) => (aiProvider(env) === "anthropic" ? callClaud
 export const aiReady = (env) => !!aiKey(env);
 
 /** Các model khoá này dùng được, mới nhất trước: [{ id, name?, created }] */
-export const listModels = (env, provider, key, { workspace = "" } = {}) => (provider === "anthropic" ? listClaudeModels(env, key, workspace) : listOpenAIModels(env, key));
+export const listModels = (env, provider, key, { workspace = "" } = {}) =>
+  provider === "anthropic" ? listClaudeModels(env, key, workspace) : listOpenAIModels(env, key);
 
 /* Gọi thử AI thật một lần với đúng nhà cung cấp, model và mức nghĩ của env. Trang Settings gọi trước khi lưu một nhà cung cấp
    hoặc model mới, để lỗi (khoá sai, model không dùng được, thiếu workspace…) hiện ở đó chứ không phải ở khách. Lỗi thì ném ra. */
@@ -360,7 +400,8 @@ export const IMAGES_FAILED_NOTE =
 
 /** Link các ảnh sẽ gửi cho AI: tối đa CUSTOMER_IMAGES_MAX ảnh mới nhất của khách (tắt trong Settings → không ảnh nào) */
 export function imagesToShow(env, history) {
-  const max = cfg(env, "CUSTOMER_IMAGES") === "off" ? 0 : Math.max(0, Math.floor(Number(cfg(env, env.__long ? "CUSTOMER_IMAGES_MAX_LONG" : "CUSTOMER_IMAGES_MAX")) || 0));
+  const max =
+    cfg(env, "CUSTOMER_IMAGES") === "off" ? 0 : Math.max(0, Math.floor(Number(cfg(env, env.__long ? "CUSTOMER_IMAGES_MAX_LONG" : "CUSTOMER_IMAGES_MAX")) || 0));
   const all = history.flatMap((h) => (h.role === "user" ? h.images || [] : []));
   return new Set(max ? all.slice(-max) : []);
 }
@@ -425,7 +466,11 @@ ${titles.map((t, i) => `${i + 1}. ${t}`).join("\n")}`,
       type: "object",
       additionalProperties: false,
       required: ["question", "keywords", "articles"],
-      properties: { question: { type: "string" }, keywords: { type: "array", items: { type: "string" } }, articles: { type: "array", items: { type: "integer" } } },
+      properties: {
+        question: { type: "string" },
+        keywords: { type: "array", items: { type: "string" } },
+        articles: { type: "array", items: { type: "integer" } },
+      },
     },
     effort: "off",
     maxTokens: 2000,
@@ -434,8 +479,14 @@ ${titles.map((t, i) => `${i + 1}. ${t}`).join("\n")}`,
   });
   return {
     question: clip(r.question, 300),
-    keywords: (Array.isArray(r.keywords) ? r.keywords : []).filter((k) => typeof k === "string").slice(0, 8).map((k) => clip(k, 60)),
-    articles: (Array.isArray(r.articles) ? r.articles : []).filter((n) => Number.isInteger(n) && n >= 1 && n <= titles.length).slice(0, 8).map((n) => n - 1),
+    keywords: (Array.isArray(r.keywords) ? r.keywords : [])
+      .filter((k) => typeof k === "string")
+      .slice(0, 8)
+      .map((k) => clip(k, 60)),
+    articles: (Array.isArray(r.articles) ? r.articles : [])
+      .filter((n) => Number.isInteger(n) && n >= 1 && n <= titles.length)
+      .slice(0, 8)
+      .map((n) => n - 1),
   };
 }
 
@@ -449,14 +500,28 @@ export async function generateReply(env, history, { handedOff = false, customer 
   // Help center lớn: chỉ lấy các bài sát câu hỏi. Bước làm rõ câu hỏi tốn thêm vài giây nên chỉ chạy khi có thời gian (long).
   const stuck = session ? await getJSON(env, stickyKey(session)).catch(() => null) : null;
   const keep = Array.isArray(stuck?.ids) && Date.now() - (Number(stuck.at) || 0) < STICKY_MS ? stuck.ids : null;
-  const [style, knowledge] = await Promise.all([getStyle(env), loadKnowledge(env, history, long ? (titles) => refineQuery(env, history, titles) : null, { keep })]);
+  const [style, knowledge] = await Promise.all([
+    getStyle(env),
+    loadKnowledge(env, history, long ? (titles) => refineQuery(env, history, titles) : null, { keep }),
+  ]);
   const { fixed, kbHead, tail, team } = await buildInstructionParts(env, style, knowledge);
   const head = fixed + kbHead;
   const base = `${head}${tail}${team ? `\n\n${team}` : ""}`;
   // Câu mẫu của team chọn theo tin của khách: đặt sau phần cố định để giữ prompt cache
   const examples = examplesBlock(cfg(env, "PRODUCT_NAME"), pickExamples(style.examples, history));
   const show = imagesToShow(env, history);
-  const instructions = (imagesNote) => [base, examples, customerBlock(customer), notesBlock(cfg(env, "PRODUCT_NAME"), notes), openGapsBlock(openGaps), imagesNote, handedOff ? handedOffNote(env) : earlierCase && EARLIER_CASE_NOTE].filter(Boolean).join("\n\n");
+  const instructions = (imagesNote) =>
+    [
+      base,
+      examples,
+      customerBlock(customer),
+      notesBlock(cfg(env, "PRODUCT_NAME"), notes),
+      openGapsBlock(openGaps),
+      imagesNote,
+      handedOff ? handedOffNote(env) : earlierCase && EARLIER_CASE_NOTE,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
   const req = {
     instructions: instructions(show.size ? IMAGES_NOTE : noImagesNote(env)),
     cacheChars: [fixed.length, head.length], // mọi bản instructions của lần trả lời này đều bắt đầu bằng fixed, rồi bằng head
@@ -502,11 +567,14 @@ export async function generateReply(env, history, { handedOff = false, customer 
   r.review_ok = r.solved && r.review_ok === true;
   if (session && knowledge.info?.ids?.length && env.KB) {
     // Lần sau trong cuộc chat này đưa lại đúng các bài này (không ghi được thì chỉ mất cache, không ảnh hưởng câu trả lời)
-    await env.KB.put(stickyKey(session), JSON.stringify({ ids: knowledge.info.ids, at: Date.now() }), { expirationTtl: 3600 }).catch((e) => console.warn("[kb] Không lưu được các bài của cuộc chat:", e?.message || e));
+    await env.KB.put(stickyKey(session), JSON.stringify({ ids: knowledge.info.ids, at: Date.now() }), { expirationTtl: 3600 }).catch((e) =>
+      console.warn("[kb] Không lưu được các bài của cuộc chat:", e?.message || e)
+    );
   }
   if (knowledge.info) r.kb = { ...knowledge.info, ids: undefined }; // help center lớn: đã đọc mấy bài trên tổng số, và câu hỏi đã viết lại (khung Test the bot hiện ra)
   if (retried) r.retried = retried; // để khung Test the bot báo: lần đầu hỏng vì sao
-  if (imagesFailed) r.imagesFailed = imagesFailed; // AI không mở được ảnh, đã trả lời không kèm ảnh
+  if (imagesFailed)
+    r.imagesFailed = imagesFailed; // AI không mở được ảnh, đã trả lời không kèm ảnh
   else if (show.size) r.images = show.size; // số ảnh của khách AI đã xem
   return r;
 }

@@ -16,7 +16,10 @@ const TEMPLATES = {
     ["Don't over-apologise", "Apologise at most once per conversation, then focus on the solution."],
   ],
   clarify: [
-    ["Ask when the question is vague", "If the question is vague (for example 'it doesn't work'), ask one short question to understand what they mean before answering."],
+    [
+      "Ask when the question is vague",
+      "If the question is vague (for example 'it doesn't work'), ask one short question to understand what they mean before answering.",
+    ],
     ["Ask for their plan", "When the answer depends on the customer's plan, ask which plan they are on."],
     ["Ask where a display problem shows", "For display problems, ask which page and which device or browser before suggesting steps."],
   ],
@@ -107,7 +110,16 @@ function GuidanceDialog({ id, cat }) {
       <label className="fl" htmlFor="gx">
         What the bot should do
       </label>
-      <textarea className="in" id="gx" ref={textBox} rows={5} maxLength={3000} value={g.text} onChange={up("text")} placeholder="Write it as: if the customer asks X, do Y." />
+      <textarea
+        className="in"
+        id="gx"
+        ref={textBox}
+        rows={5}
+        maxLength={3000}
+        value={g.text}
+        onChange={up("text")}
+        placeholder="Write it as: if the customer asks X, do Y."
+      />
       <label className="chk">
         <input type="checkbox" id="ge" checked={g.enabled} onChange={up("enabled")} /> The bot follows this guidance
       </label>
@@ -154,7 +166,10 @@ export default function Guidance() {
   );
   return (
     <>
-      <Header title="Guidance" desc={`Tell the bot how to talk and how to handle situations, one idea per item. English or Vietnamese both work; the bot still replies to customers in ${langName}.`} />
+      <Header
+        title="Guidance"
+        desc={`Tell the bot how to talk and how to handle situations, one idea per item. English or Vietnamese both work; the bot still replies to customers in ${langName}.`}
+      />
       {Object.entries(cats).map(([k, c]) => {
         const items = S.guidance.filter((g) => g.cat === k);
         return (
@@ -183,7 +198,10 @@ export default function Guidance() {
       })}
       <section className="sec">
         <h2>Fixed rules</h2>
-        <p className="hint">The bot always keeps these few rules; guidance above can't override them. Everything else about how it talks and when it hands off is yours to edit: Writing style, Escalation, Feedback &amp; follow-up.</p>
+        <p className="hint">
+          The bot always keeps these few rules; guidance above can't override them. Everything else about how it talks and when it hands off is yours to edit:
+          Writing style, Escalation, Feedback &amp; follow-up.
+        </p>
         <div className="rows">
           {FIXED.map((t) => (
             <div className="row" key={t}>

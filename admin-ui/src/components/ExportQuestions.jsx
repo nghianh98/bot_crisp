@@ -70,7 +70,16 @@ export function ExportQuestionsDialog() {
     const name = `customer-questions-last-${days}-days-${new Date().toISOString().slice(0, 10)}.csv`;
     const csv = questionsCsv(rows, { website: last.website, utcOffset: get().S.meta.utcOffset });
     if (rows.length) downloadText(name, csv);
-    setResult({ csv, name, found: rows.length, scanned: last.scanned, skipped: last.skipped || 0, stopped: !problem && !!last.cursor, truncated: last.truncated, problem });
+    setResult({
+      csv,
+      name,
+      found: rows.length,
+      scanned: last.scanned,
+      skipped: last.skipped || 0,
+      stopped: !problem && !!last.cursor,
+      truncated: last.truncated,
+      problem,
+    });
   };
 
   return (
@@ -94,7 +103,8 @@ export function ExportQuestionsDialog() {
       }
     >
       <p style={{ margin: "0 0 12px" }}>
-        Reads your conversations in Crisp and saves what customers asked as a spreadsheet (CSV) you can open in Google Sheets or Excel. It covers every channel and every conversation, also the ones your team answered without the bot.
+        Reads your conversations in Crisp and saves what customers asked as a spreadsheet (CSV) you can open in Google Sheets or Excel. It covers every channel
+        and every conversation, also the ones your team answered without the bot.
       </p>
       <label className="fl" htmlFor="xqDays">
         Period
@@ -109,9 +119,21 @@ export function ExportQuestionsDialog() {
       <label className="fl" htmlFor="xqSkip">
         Leave out test chats
       </label>
-      <textarea className="in" id="xqSkip" rows={3} spellCheck={false} maxLength={6000} value={skip} disabled={busy} onChange={(e) => setSkip(e.target.value)} placeholder={"https://app.crisp.chat/website/…/inbox/session_…/\ntester@yourcompany.com\n@yourcompany.com"} aria-describedby="xqSkipHint" />
+      <textarea
+        className="in"
+        id="xqSkip"
+        rows={3}
+        spellCheck={false}
+        maxLength={6000}
+        value={skip}
+        disabled={busy}
+        onChange={(e) => setSkip(e.target.value)}
+        placeholder={"https://app.crisp.chat/website/…/inbox/session_…/\ntester@yourcompany.com\n@yourcompany.com"}
+        aria-describedby="xqSkipHint"
+      />
       <p className="meta" id="xqSkipHint">
-        One per line: the link of a conversation in Crisp (the last column of the file), the email address a tester chats with, or @yourcompany.com for everyone at that address. The list is saved for next time.
+        One per line: the link of a conversation in Crisp (the last column of the file), the email address a tester chats with, or @yourcompany.com for everyone
+        at that address. The list is saved for next time.
       </p>
       {progress ? (
         <p className="meta" id="xqProgress" role="status" style={{ marginTop: 12 }}>
@@ -139,9 +161,14 @@ export function ExportQuestionsDialog() {
         </div>
       ) : null}
       <p className="note">
-        One row per time a customer contacted you: the date, their question, what they added later, the topic tag, the channel, who answered (bot, team or both) and a link to the conversation. Names, emails and phone numbers are left out. Messages are exported as the customers wrote them, except that an email's signature, legal footer and quoted earlier emails are cut off, and a collaborator code sent as "collab code 1234" is hidden.
+        One row per time a customer contacted you: the date, their question, what they added later, the topic tag, the channel, who answered (bot, team or both)
+        and a link to the conversation. Names, emails and phone numbers are left out. Messages are exported as the customers wrote them, except that an email's
+        signature, legal footer and quoted earlier emails are cut off, and a collaborator code sent as "collab code 1234" is hidden.
       </p>
-      <p className="note">Each conversation costs about one request of your Crisp plugin's daily quota (5,000 a day unless Crisp raised it), which the bot also needs to reply to customers. One export reads at most 3,000 conversations.</p>
+      <p className="note">
+        Each conversation costs about one request of your Crisp plugin's daily quota (5,000 a day unless Crisp raised it), which the bot also needs to reply to
+        customers. One export reads at most 3,000 conversations.
+      </p>
     </Modal>
   );
 }

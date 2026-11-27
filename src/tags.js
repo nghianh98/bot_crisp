@@ -6,7 +6,11 @@ import { clip } from "./util.js";
 export const tagSlug = (v, max = 30) => (typeof v === "string" && new RegExp(`^[a-z0-9][a-z0-9_-]{0,${max - 1}}$`).test(v) ? v : null);
 
 export function cleanTag(x) {
-  const key = tagSlug(String(x?.key || "").trim().toLowerCase());
+  const key = tagSlug(
+    String(x?.key || "")
+      .trim()
+      .toLowerCase()
+  );
   if (!key) return null;
   return { key, label: clip(x.label, 60) || key, desc: clip(x.desc, 400) || clip(x.label, 60) || key, enabled: key === "other" ? true : x.enabled !== false };
 }

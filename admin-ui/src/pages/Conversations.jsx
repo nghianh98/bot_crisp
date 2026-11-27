@@ -55,11 +55,13 @@ function DeleteDialog({ x, month, others }) {
       }
     >
       <p style={{ margin: 0 }}>
-        "{(x.q || "(a file or a button click)").slice(0, 90)}" and the bot's reply will be deleted from Conversations, Suggestions and this month's numbers. This can't be undone. The chat in Crisp stays as it is.
+        "{(x.q || "(a file or a button click)").slice(0, 90)}" and the bot's reply will be deleted from Conversations, Suggestions and this month's numbers.
+        This can't be undone. The chat in Crisp stays as it is.
       </p>
       {others.length ? (
         <label className="chk" style={{ marginTop: 12 }}>
-          <input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} /> Delete the whole conversation: {replies(others.length + 1)} this month
+          <input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} /> Delete the whole conversation: {replies(others.length + 1)}{" "}
+          this month
         </label>
       ) : null}
     </Modal>
@@ -173,7 +175,10 @@ export default function Conversations() {
       </>
     );
   }
-  const items = log.filter((x) => !x.legacy).slice().reverse();
+  const items = log
+    .filter((x) => !x.legacy)
+    .slice()
+    .reverse();
   const shown = items.slice(0, 200);
   const picked = items.filter((x) => sel.has(x.id)).map((x) => x.id); // ticks of another month or of deleted replies don't count
   const groups = groupByChat(shown);
@@ -196,7 +201,13 @@ export default function Conversations() {
     });
   const delPicked = async () => {
     const one = pickedChats === 1;
-    if (!(await confirmBox(`Delete ${chats(pickedChats)}?`, `${one ? "Its" : "Their"} ${replies(picked.length)} will be deleted from Conversations, Suggestions and this month's numbers. This can't be undone. The ${one ? "chat in Crisp stays" : "chats in Crisp stay"} as ${one ? "it is" : "they are"}.`))) return;
+    if (
+      !(await confirmBox(
+        `Delete ${chats(pickedChats)}?`,
+        `${one ? "Its" : "Their"} ${replies(picked.length)} will be deleted from Conversations, Suggestions and this month's numbers. This can't be undone. The ${one ? "chat in Crisp stays" : "chats in Crisp stay"} as ${one ? "it is" : "they are"}.`
+      ))
+    )
+      return;
     await removeReplies(m, picked, `${chats(pickedChats)} deleted`);
     setSel(new Set());
   };
@@ -211,7 +222,8 @@ export default function Conversations() {
             <>
               <div className="row bulk">
                 <label className="chk">
-                  <input type="checkbox" checked={allShown} onChange={tickShown} /> {picked.length ? `${chats(pickedChats)} selected` : `Select all ${chats(groups.length)}`}
+                  <input type="checkbox" checked={allShown} onChange={tickShown} />{" "}
+                  {picked.length ? `${chats(pickedChats)} selected` : `Select all ${chats(groups.length)}`}
                 </label>
                 {picked.length ? (
                   <div className="acts">

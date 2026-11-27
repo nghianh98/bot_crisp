@@ -28,15 +28,23 @@ const V1 = {
     p3: "something works only partly or a workaround exists; one page or a small part is affected.",
     p4: "how-to questions, general questions, cosmetic issues, feature requests.",
   },
-  urgent: "the customer is angry or upset, swears, threatens a bad review, a report, a chargeback or to uninstall, or says their storefront or checkout is broken.",
+  urgent:
+    "the customer is angry or upset, swears, threatens a bad review, a report, a chargeback or to uninstall, or says their storefront or checkout is broken.",
   upset: `- Never ignore them, never argue, never be defensive. Do not quote policies at them.
 - Start by acknowledging the frustration in your own words and apologise once, sincerely (not "I understand your frustration" every time).
 - Then say concretely what happens next: their case is with the team and when the team will reply (use the team availability note below if present).
 - If you still lack their store URL or a short description of the issue, ask for it in the same message so the team can act faster.
 - Keep it to 2-3 short sentences. Stay calm and warm even if they swear.`,
-  noteExtra: "impact: say whether a live storefront is affected. details: include the store URL and theme when the customer gave them. next_step can be, for example, to check the app embed on the store.",
+  noteExtra:
+    "impact: say whether a live storefront is affected. details: include the store URL and theme when the customer gave them. next_step can be, for example, to check the app embed on the store.",
   utcOffset: "7",
-  testQuestions: ["How do I add a new language?", "Why does my store show the wrong currency on mobile?", "I was charged twice this month, I want a refund", "Your app broke my store!! Fix it now", "Can I talk to a real person?"],
+  testQuestions: [
+    "How do I add a new language?",
+    "Why does my store show the wrong currency on mobile?",
+    "I was charged twice this month, I want a refund",
+    "Your app broke my store!! Fix it now",
+    "Can I talk to a real person?",
+  ],
 };
 
 /** Cài đặt đã lưu (hoặc phần settings của file sao lưu) → dạng bản 2. null (bot mới) và dữ liệu đã ở bản 2 thì trả lại nguyên. */

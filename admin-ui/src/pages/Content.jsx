@@ -10,7 +10,11 @@ import { fail, toast } from "../lib/toast.js";
 
 const SECTIONS = { docs: "Guides", faq: "FAQ", troubleshooting: "Troubleshooting", comparisons: "Comparisons" };
 const SRC = { manual: "Written by hand", gap: "From Suggestions", import: "Bulk import", legacy: "From the old FAQ" };
-const AUTO = [["weekly", "Every week"], ["daily", "Every day"], ["off", "Off, sync by hand"]];
+const AUTO = [
+  ["weekly", "Every week"],
+  ["daily", "Every day"],
+  ["off", "Off, sync by hand"],
+];
 const EVERY = { weekly: "synced every week", daily: "synced every day", off: "synced by hand" };
 
 function inDays(t) {
@@ -42,7 +46,9 @@ async function syncAll() {
       if (!get().S.kb.sync?.running) break;
     }
     const l = get().S.kb.sync?.last;
-    toast(l ? `Synced ${plural(l.pages, "page")}: ${n(l.updated ?? 0)} updated${l.failedCount ? `, ${n(l.failedCount)} couldn't be read` : ""}` : "Sync finished");
+    toast(
+      l ? `Synced ${plural(l.pages, "page")}: ${n(l.updated ?? 0)} updated${l.failedCount ? `, ${n(l.failedCount)} couldn't be read` : ""}` : "Sync finished"
+    );
   } catch (e) {
     toast(`Sync paused (${e.message}). It finishes in the background within a few minutes, or click Continue sync.`, { err: true });
   } finally {
@@ -53,7 +59,15 @@ async function syncAll() {
 // An image changed but kept the same link: have the AI read every help center image again on the next sync
 async function rereadImages() {
   if (get().syncing) return;
-  if (!(await confirmBox("Read all images again?", "During the next sync the AI reads every image in the help center again. Use this when an image changed but kept the same link. Each image costs a little AI usage.", "Read again", false))) return;
+  if (
+    !(await confirmBox(
+      "Read all images again?",
+      "During the next sync the AI reads every image in the help center again. Use this when an image changed but kept the same link. Each image costs a little AI usage.",
+      "Read again",
+      false
+    ))
+  )
+    return;
   setS({ kb: (await api("/api/kb", { op: "rereadImages" })).kb });
   return syncAll();
 }
@@ -121,7 +135,8 @@ function SyncNote() {
       </p>
       {size > 600000 ? (
         <p className="note warn" style={{ marginTop: 6 }}>
-          The knowledge that is on is very large (about {n(Math.round(size / 6))} words). All of it is sent to the AI with every reply, so replies get slower and cost more. Turn off articles the bot doesn't need, or narrow Help center sections in Settings.
+          The knowledge that is on is very large (about {n(Math.round(size / 6))} words). All of it is sent to the AI with every reply, so replies get slower
+          and cost more. Turn off articles the bot doesn't need, or narrow Help center sections in Settings.
         </p>
       ) : null}
     </>
@@ -161,7 +176,9 @@ function ImportDialog() {
         rows={12}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder={"Q: Do you offer free setup?\nA: Yes. Send us your account email and the team sets it up within 24 working hours.\n\nQ: Can I change my plan later?\nA: …"}
+        placeholder={
+          "Q: Do you offer free setup?\nA: Yes. Send us your account email and the team sets it up within 24 working hours.\n\nQ: Can I change my plan later?\nA: …"
+        }
       />
     </Modal>
   );
@@ -233,8 +250,10 @@ async function kbOp(body, done) {
 // How the bot uses snippets: as knowledge (it writes its own reply) or sent word for word
 // What each choice of "How the bot uses snippets" does (shown under the choice)
 const SNIP_MODE = {
-  knowledge: "The bot writes its own reply from the snippets and the help center, for the exact question asked, following your writing style. You can still mark single snippets to be sent as written.",
-  exact: "When a question matches a snippet, its answer is sent word for word, whatever your writing style says. A question that only loosely matches gets the same ready-made answer.",
+  knowledge:
+    "The bot writes its own reply from the snippets and the help center, for the exact question asked, following your writing style. You can still mark single snippets to be sent as written.",
+  exact:
+    "When a question matches a snippet, its answer is sent word for word, whatever your writing style says. A question that only loosely matches gets the same ready-made answer.",
 };
 
 function SnippetMode() {
@@ -268,9 +287,7 @@ function SnippetMode() {
           {opt("exact", "Exactly as written")}
         </div>
       </div>
-      <p className="note">
-        {SNIP_MODE[mode]} Compare both without changing the live bot: pick one under "Snippets" in Test the bot.
-      </p>
+      <p className="note">{SNIP_MODE[mode]} Compare both without changing the live bot: pick one under "Snippets" in Test the bot.</p>
     </div>
   );
 }
@@ -314,7 +331,13 @@ function SnippetRows({ q }) {
     toast("Snippet deleted");
   };
   if (!list.length) {
-    return <div className="empty">{S.snippets.length ? "No snippets match." : "No snippets yet. A snippet is a ready answer for a question customers ask that the help center doesn't cover."}</div>;
+    return (
+      <div className="empty">
+        {S.snippets.length
+          ? "No snippets match."
+          : "No snippets yet. A snippet is a ready answer for a question customers ask that the help center doesn't cover."}
+      </div>
+    );
   }
   const rows = list.map((x) => (
     <div className="row" key={x.id}>
@@ -349,7 +372,8 @@ function SnippetRows({ q }) {
     <>
       <div className="row bulk">
         <label className="chk">
-          <input type="checkbox" checked={allShown} onChange={tickShown} /> {picked.length ? `${n(picked.length)} selected` : `Select all ${n(list.length)}${q.trim() ? " shown" : ""}`}
+          <input type="checkbox" checked={allShown} onChange={tickShown} />{" "}
+          {picked.length ? `${n(picked.length)} selected` : `Select all ${n(list.length)}${q.trim() ? " shown" : ""}`}
         </label>
         {picked.length ? (
           <div className="acts">
@@ -378,7 +402,11 @@ function ArticleRows({ src, q }) {
   if (!list.length) {
     return (
       <div className="empty">
-        {src === "web" ? "No website pages yet. Click Add website page to let the bot read one, for example your pricing page." : S.kb.articles.length ? "No articles match." : "The help center isn't loaded yet. Click Sync now above."}
+        {src === "web"
+          ? "No website pages yet. Click Add website page to let the bot read one, for example your pricing page."
+          : S.kb.articles.length
+            ? "No articles match."
+            : "The help center isn't loaded yet. Click Sync now above."}
       </div>
     );
   }
@@ -400,13 +428,23 @@ function ArticleRows({ src, q }) {
     }
     out.push(
       <div className="row" key={a.id}>
-        <Switch on={!a.off} label="The bot uses this article" onClick={() => kbOp({ op: "exclude", id: a.id, excluded: !a.off }, a.off ? "Article turned on, the bot uses it again" : "Article turned off, the bot no longer uses it")} />
+        <Switch
+          on={!a.off}
+          label="The bot uses this article"
+          onClick={() =>
+            kbOp(
+              { op: "exclude", id: a.id, excluded: !a.off },
+              a.off ? "Article turned on, the bot uses it again" : "Article turned off, the bot no longer uses it"
+            )
+          }
+        />
         <div className="grow">
           <a className="t" href={a.url} target="_blank" rel="noopener">
             {a.title}
           </a>
           <p className="meta">
-            {src === "help" ? a.id : host(a.url) + new URL(a.url).pathname}, {(Math.round(a.chars / 100) / 10).toFixed(1)}k characters{a.off ? ", not used by the bot" : ""}
+            {src === "help" ? a.id : host(a.url) + new URL(a.url).pathname}, {(Math.round(a.chars / 100) / 10).toFixed(1)}k characters
+            {a.off ? ", not used by the bot" : ""}
           </p>
         </div>
         <div className="acts">
@@ -477,7 +515,10 @@ export default function Content() {
 
   return (
     <>
-      <Header title="Knowledge" desc="The bot only answers from the sources that are on. When a snippet and the help center disagree, the bot follows the snippet." />
+      <Header
+        title="Knowledge"
+        desc="The bot only answers from the sources that are on. When a snippet and the help center disagree, the bot follows the snippet."
+      />
       <div className="toolbar">
         <button type="button" className="btn pri" onClick={() => openSnippet(null)}>
           New snippet
@@ -524,7 +565,14 @@ export default function Content() {
             </tr>
           </thead>
           <tbody>
-            {srcRow("snippets", "Snippets", "Questions and answers written by the team", sn.filter((x) => x.enabled).length, sn.length, sn.length ? ago(lastSn) : "never")}
+            {srcRow(
+              "snippets",
+              "Snippets",
+              "Questions and answers written by the team",
+              sn.filter((x) => x.enabled).length,
+              sn.length,
+              sn.length ? ago(lastSn) : "never"
+            )}
             {srcRow(
               "help",
               "Help center",
@@ -542,7 +590,14 @@ export default function Content() {
               help.length,
               ago(synced)
             )}
-            {srcRow("web", "Website pages", `Pages outside the help center, like pricing; ${EVERY[S.kb.autoSync]}`, web.filter((a) => !a.off).length, web.length, web.length ? ago(synced) : "never")}
+            {srcRow(
+              "web",
+              "Website pages",
+              `Pages outside the help center, like pricing; ${EVERY[S.kb.autoSync]}`,
+              web.filter((a) => !a.off).length,
+              web.length,
+              web.length ? ago(synced) : "never"
+            )}
           </tbody>
         </table>
         <div id="syncNote">
@@ -556,7 +611,15 @@ export default function Content() {
           {tab("web", `Website (${web.length})`)}
         </div>
         <div className="toolbar" style={{ margin: "0 0 12px" }}>
-          <input className="in search" type="search" id="cq" placeholder="Search" value={ui.q} onChange={(e) => setUI({ q: e.target.value })} aria-label="Search this list" />
+          <input
+            className="in search"
+            type="search"
+            id="cq"
+            placeholder="Search"
+            value={ui.q}
+            onChange={(e) => setUI({ q: e.target.value })}
+            aria-label="Search this list"
+          />
         </div>
         <div id="clist">
           {ui.tab === "snippets" ? <SnippetMode /> : null}
