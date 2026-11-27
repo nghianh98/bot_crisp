@@ -312,6 +312,8 @@ select.in.inl { padding-right: 28px; background-position: right 9px center; }
 .cv-time { width: 44px; flex: none; font-size: 12.5px; color: var(--ink3); font-variant-numeric: tabular-nums; line-height: 1.6; }
 .cv-time b { display: block; color: var(--ink2); font-weight: 600; }
 .cv-body { flex: 1; min-width: 0; }
+.cv-more { display: block; margin: 12px 0 0 54px; padding: 2px 0; border: 0; background: none; color: var(--blue2); font-size: 13px; font-weight: 600; cursor: pointer; }
+.cv-more:hover { text-decoration: underline; }
 .cv-body .qtxt { white-space: pre-line; } /* several messages sent in one go: one per line */
 .cv-qs { list-style: none; margin: 6px 0 2px; padding: 0 0 0 10px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
 .cv-qs li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--ink2); }

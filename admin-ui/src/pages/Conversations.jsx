@@ -5,13 +5,16 @@ import { ExportQuestionsDialog } from "../components/ExportQuestions.jsx";
 import { openImprove } from "../components/Snippet.jsx";
 import { Btn, Header, Modal, More, closeModal, confirmBox, openModal } from "../components/ui.jsx";
 import { api } from "../lib/api.js";
-import { fmtClock, fmtDay, monthLabel, n, plural } from "../lib/format.js";
+import { fmtClock, fmtDay, monthLabel, plural } from "../lib/format.js";
 import { groupByChat } from "../lib/chats.js";
 import { useLog } from "../lib/hooks.js";
 import { set, setS, shownMonth, useStore } from "../lib/store.js";
 import { toast } from "../lib/toast.js";
 
 const replies = (k) => plural(k, "reply", "replies");
+const chats = (k) => plural(k, "conversation");
+
+const FIRST_MSGS = 2; // messages of a conversation shown before "Show more"
 
 // The log keeps the customer's text up to 300 characters and the bot's reply up to 700 (bot.js → appendLog): a text that long was cut
 const cut = (s, max) => (s && s.length >= max ? "…" : "");
@@ -20,10 +23,10 @@ const cut = (s, max) => (s && s.length >= max ? "…" : "");
  * Delete bot replies for good (for example a chat the team used for testing). They leave Conversations, Suggestions and
  * the month's numbers; a conversation with no reply left is taken out of the numbers completely. There is no undo.
  */
-async function removeReplies(m, ids) {
+async function removeReplies(m, ids, done = `${replies(ids.length)} deleted`) {
   await api("/api/log", { month: m, ids, remove: true });
   set((s) => ({ log: { ...s.log, [m]: (s.log[m] || []).filter((x) => !ids.includes(x.id)) }, an: { ...s.an, [m]: undefined } }));
-  toast(`${replies(ids.length)} deleted`);
+  toast(done);
   // Overview (latest replies) and the Suggestions count follow
   api("/api/state")
     .then(setS)
@@ -103,6 +106,7 @@ function Msg({ x, month, others, day }) {
 
 /** One customer: their messages (each with the bot's reply) one under the other */
 function ConvGroup({ g, month, sel, onPick, sameChat }) {
+  const [open, setOpen] = useState(false); // all messages are shown
   const box = useRef(null);
   const ids = g.items.map((x) => x.id);
   const on = ids.filter((id) => sel.has(id)).length;
@@ -111,16 +115,25 @@ function ConvGroup({ g, month, sel, onPick, sameChat }) {
   });
   const chat = g.items.find((x) => x.w && x.sid);
   const first = g.items[0];
+  const fold = g.items.length > FIRST_MSGS + 1; // one message more is not worth a fold
+  const rest = g.items.length - FIRST_MSGS;
+  const visible = fold && !open ? g.items.slice(0, FIRST_MSGS) : g.items;
   return (
     <div className="row conv cv-chat">
-      <input ref={box} type="checkbox" className="pick" checked={on === ids.length} onChange={() => onPick(ids)} aria-label={`Select ${replies(ids.length)} of this conversation`} />
+      <input ref={box} type="checkbox" className="pick" checked={on === ids.length} onChange={() => onPick(ids)} aria-label="Select this conversation" />
       <div className="when">
         <b>{first.t ? fmtDay(first.t) : ""}</b>
       </div>
       <div className="grow">
-        {g.items.map((x) => (
+        {visible.map((x) => (
           <Msg key={x.id} x={x} month={month} others={sameChat(x)} day={x.t && fmtDay(x.t) !== fmtDay(first.t) ? fmtDay(x.t) : null} />
         ))}
+        {fold ? (
+          <button type="button" className="cv-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? "Show fewer messages" : `Show ${plural(rest, "more message")}`}
+            <span aria-hidden="true">{open ? " ▴" : " ▾"}</span>
+          </button>
+        ) : null}
       </div>
       <div className="acts">
         {chat ? (
@@ -163,6 +176,8 @@ export default function Conversations() {
   const items = log.filter((x) => !x.legacy).slice().reverse();
   const shown = items.slice(0, 200);
   const picked = items.filter((x) => sel.has(x.id)).map((x) => x.id); // ticks of another month or of deleted replies don't count
+  const groups = groupByChat(shown);
+  const pickedChats = groups.filter((g) => g.items.some((x) => sel.has(x.id))).length; // the count is conversations, not messages
   const allShown = shown.length > 0 && shown.every((x) => sel.has(x.id));
   // Ticks (or unticks) every reply of one conversation entry
   const tickMany = (ids) =>
@@ -180,9 +195,9 @@ export default function Conversations() {
       return next;
     });
   const delPicked = async () => {
-    const one = picked.length === 1;
-    if (!(await confirmBox(`Delete ${replies(picked.length)}?`, `${one ? "It" : "They"} will be deleted from Conversations, Suggestions and this month's numbers. This can't be undone. The ${one ? "chat in Crisp stays as it is" : "chats in Crisp stay as they are"}.`))) return;
-    await removeReplies(m, picked);
+    const one = pickedChats === 1;
+    if (!(await confirmBox(`Delete ${chats(pickedChats)}?`, `${one ? "Its" : "Their"} ${replies(picked.length)} will be deleted from Conversations, Suggestions and this month's numbers. This can't be undone. The ${one ? "chat in Crisp stays" : "chats in Crisp stay"} as ${one ? "it is" : "they are"}.`))) return;
+    await removeReplies(m, picked, `${chats(pickedChats)} deleted`);
     setSel(new Set());
   };
   // The other replies of the same conversation this month (for "Delete the whole conversation")
@@ -196,7 +211,7 @@ export default function Conversations() {
             <>
               <div className="row bulk">
                 <label className="chk">
-                  <input type="checkbox" checked={allShown} onChange={tickShown} /> {picked.length ? `${n(picked.length)} selected` : `Select all ${n(shown.length)} shown`}
+                  <input type="checkbox" checked={allShown} onChange={tickShown} /> {picked.length ? `${chats(pickedChats)} selected` : `Select all ${chats(groups.length)}`}
                 </label>
                 {picked.length ? (
                   <div className="acts">
@@ -208,10 +223,10 @@ export default function Conversations() {
                     </button>
                   </div>
                 ) : (
-                  <span className="meta">Tick replies to delete several at once, for example a test chat.</span>
+                  <span className="meta">Tick conversations to delete several at once, for example a test chat.</span>
                 )}
               </div>
-              {groupByChat(shown).map((g) => (
+              {groups.map((g) => (
                 <ConvGroup key={g.key} g={g} month={m} sel={sel} onPick={tickMany} sameChat={sameChat} />
               ))}
               {items.length > 200 ? <div className="empty">Showing the 200 newest replies.</div> : null}
