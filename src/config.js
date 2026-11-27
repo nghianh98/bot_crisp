@@ -58,6 +58,10 @@ export const DEFAULTS = {
   KB_FULL_CHARS: "150000",
   KB_BUDGET_CHARS: "80000",
   KB_MAX_ARTICLES: "14",
+  // Trong một cuộc chat đang diễn ra, bot giữ nguyên các bài đã đưa cho AI ở lần trả lời đầu để Claude cache được (ai.js, retrieval.js).
+  // Câu hỏi mới cần bài khác thì đưa thêm tối đa KB_STICKY_EXTRA bài (và không quá nửa KB_BUDGET_CHARS ký tự) ra sau phần đã cache;
+  // nhiều hơn thì chọn lại bài từ đầu.
+  KB_STICKY_EXTRA: "5",
   // Cách bot dùng snippet: "knowledge" = là kiến thức, AI tự soạn câu trả lời cho đúng câu khách hỏi;
   // "exact" = câu hỏi khớp snippet thì gửi nguyên văn câu trả lời của snippet. Chọn trên /admin → Knowledge.
   // (Từng snippet có thể đánh dấu "luôn gửi nguyên văn" dù đang ở chế độ knowledge.)

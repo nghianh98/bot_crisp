@@ -53,15 +53,33 @@ export function claudeContent(content) {
 }
 
 /** Yêu cầu của bot → { body, beta } gửi cho Claude */
+/* cacheChars: số ký tự đầu của instructions giống nhau giữa các lần gọi, hoặc nhiều số (mỗi số là một mốc cache, từ nhỏ tới lớn:
+   vd [phần luật cố định, + các bài help center của cuộc chat này]). Claude cho tối đa 4 mốc, bot dùng không quá 3. → mảng số ký tự, tăng dần, không trùng. */
+export function cacheMarks(cacheChars, length) {
+  const at = [].concat(cacheChars ?? []).map((x) => Math.max(0, Math.min(Math.floor(Number(x) || 0), length))).filter((x) => x > 0);
+  return [...new Set(at)].sort((a, b) => a - b).slice(0, 3);
+}
+
+// Mỗi mốc kết thúc một khối có cache_control; phần sau mốc cuối (đổi theo từng khách) là khối không cache.
+function systemBlocks(text, marks) {
+  const blocks = [];
+  let from = 0;
+  for (const m of marks) {
+    blocks.push({ type: "text", text: text.slice(from, m), cache_control: { type: "ephemeral" } });
+    from = m;
+  }
+  if (from < text.length) blocks.push({ type: "text", text: text.slice(from) });
+  return blocks;
+}
+
 export function claudeRequest(env, { instructions, cacheChars = 0, input, schema, maxTokens, effort }) {
   const model = cfg(env, "ANTHROPIC_MODEL");
-  const n = Math.max(0, Math.min(Math.floor(Number(cacheChars) || 0), instructions.length));
-  const cached = { type: "text", text: instructions.slice(0, n), cache_control: { type: "ephemeral" } };
+  const marks = cacheMarks(cacheChars, instructions.length);
   const body = {
     model,
     // Tính cả phần AI nghĩ. Không để dưới 4096: thấp hơn thì AI dễ nghĩ hết hạn mức trước khi viết câu trả lời.
     max_tokens: Math.max(4096, Number(maxTokens) || Number(cfg(env, "ANTHROPIC_MAX_TOKENS")) || 0),
-    system: !n ? instructions : n < instructions.length ? [cached, { type: "text", text: instructions.slice(n) }] : [cached],
+    system: marks.length ? systemBlocks(instructions, marks) : instructions,
     messages: input.map((m) => ({ role: m.role, content: claudeContent(m.content) })),
     thinking: { type: "adaptive" },
     output_config: { effort: EFFORT_API[effort] || EFFORT_API[effortLevel(env)], format: { type: "json_schema", schema } },

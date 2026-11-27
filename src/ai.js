@@ -9,7 +9,7 @@ import { tagKeys } from "./tags.js";
 import { teamAvailabilityNote } from "./time.js";
 import { examplesBlock, getStyle, pickExamples, rulesOf } from "./style.js";
 import { getTraining } from "./training.js";
-import { aiError, clip } from "./util.js";
+import { aiError, clip, getJSON } from "./util.js";
 
 // Cảm xúc của khách khi hỏi một câu (mỗi câu hỏi trong cùng loạt tin có thể khác nhau)
 export const MOODS = ["happy", "neutral", "worried", "frustrated", "angry"];
@@ -123,12 +123,16 @@ function snippetRules(product, allExact, someExact) {
 
 // knowledge = { text, extra? } do loadKnowledge chọn cho câu trả lời này; bỏ trống = cả help center (kb:text)
 export async function buildInstructions(env, style = null, knowledge = null) {
-  const { fixed, team } = await buildInstructionParts(env, style, knowledge);
-  return team ? `${fixed}\n\n${team}` : fixed;
+  const { fixed, kbHead, tail, team } = await buildInstructionParts(env, style, knowledge);
+  const text = fixed + kbHead + tail;
+  return team ? `${text}\n\n${team}` : text;
 }
 
-// → { fixed, team }. fixed: luật, hướng dẫn, snippet, help center (giống nhau giữa các câu trả lời, nên cache được).
-// team: câu về giờ làm việc của team, đổi theo giờ, luôn nằm sau fixed để không làm hỏng cache của phần trên.
+// → { fixed, kbHead, tail, team }, nối lại theo thứ tự đó. Ba mốc cache từ trước ra sau:
+//   fixed: luật, hướng dẫn, snippet (giống nhau ở mọi câu trả lời, cache được giữa các khách);
+//   kbHead: mở <help_center> và các bài của cuộc chat này (giống nhau giữa các câu trả lời của một cuộc chat, xem loadKnowledge → keep);
+//   tail: bài thêm cho câu hỏi này, đóng </help_center>, danh sách bài chưa đưa (đổi theo từng câu, không cache);
+//   team: câu về giờ làm việc của team, đổi theo giờ, luôn nằm sau để không làm hỏng cache của phần trên.
 export async function buildInstructionParts(env, style = null, knowledge = null) {
   const [{ guidance, snippets }, kbAll, st] = await Promise.all([getTraining(env), knowledge || !env.KB ? null : env.KB.get("kb:text"), style || getStyle(env)]);
   style = st;
@@ -185,10 +189,16 @@ Other rules:
 
   if (sn.length) s += `\n\n<snippets>\n${sn.map((x) => `<snippet id="${x.id}"${someExact && x.exact ? ' exact="true"' : ""}>\nQ: ${x.q}\nA: ${x.a}\n</snippet>`).join("\n")}\n</snippets>`;
   // Cloudflare che email trên help center thành "[email protected]" → thay bằng SUPPORT_EMAIL
-  const kbText = kb?.trim() ? kb.replace(/\[email[\s ]*protected\]/gi, email || `the ${product} support email`) : "";
-  s += kbText ? `\n\n<help_center>\n${kbText}\n</help_center>` : "\n\nNo help center articles are loaded yet.";
-  if (kbText && knowledge?.extra) s += `\n\n${knowledge.extra}`;
-  return { fixed: s, team: teamAvailabilityNote(env) || "" };
+  const noMail = (t) => (t?.trim() ? t.replace(/\[email[\s ]*protected\]/gi, email || `the ${product} support email`) : "");
+  const kbText = noMail(kb);
+  const moreText = noMail(knowledge?.more);
+  if (!kbText) return { fixed: s, kbHead: "", tail: "\n\nNo help center articles are loaded yet.", team: teamAvailabilityNote(env) || "" };
+  return {
+    fixed: s,
+    kbHead: `\n\n<help_center>\n${kbText}`,
+    tail: `${moreText ? `\n\n${moreText}` : ""}\n</help_center>${knowledge?.extra ? `\n\n${knowledge.extra}` : ""}`,
+    team: teamAvailabilityNote(env) || "",
+  };
 }
 
 // Lần thử lại sau khi lần đầu hỏng: nghĩ ít hơn một bậc cho nhanh
@@ -343,19 +353,27 @@ ${titles.map((t, i) => `${i + 1}. ${t}`).join("\n")}`,
   };
 }
 
-export async function generateReply(env, history, { handedOff = false, customer = null, earlierCase = false, notes = [], openGaps = [] } = {}) {
+/* session: hội thoại đang trả lời. Giữ các bài help center đã đưa cho AI ở lần trước trong KV ("kbsel:<session>") để lần này đưa lại y hệt, và
+   Claude đọc phần đó từ cache (5 phút kể từ lần dùng gần nhất). Quá STICKY_MS thì cache đã hết hạn, chọn lại bài cho sát câu hỏi. */
+const STICKY_MS = 4 * 60000;
+const stickyKey = (session) => `kbsel:${session}`;
+
+export async function generateReply(env, history, { handedOff = false, customer = null, earlierCase = false, notes = [], openGaps = [], session = "" } = {}) {
   const long = !!env.__long; // chạy trong Durable Object (hoặc khung Test the bot): không bị giới hạn 30 giây
   // Help center lớn: chỉ lấy các bài sát câu hỏi. Bước làm rõ câu hỏi tốn thêm vài giây nên chỉ chạy khi có thời gian (long).
-  const [style, knowledge] = await Promise.all([getStyle(env), loadKnowledge(env, history, long ? (titles) => refineQuery(env, history, titles) : null)]);
-  const { fixed, team } = await buildInstructionParts(env, style, knowledge);
-  const base = team ? `${fixed}\n\n${team}` : fixed;
+  const stuck = session ? await getJSON(env, stickyKey(session)).catch(() => null) : null;
+  const keep = Array.isArray(stuck?.ids) && Date.now() - (Number(stuck.at) || 0) < STICKY_MS ? stuck.ids : null;
+  const [style, knowledge] = await Promise.all([getStyle(env), loadKnowledge(env, history, long ? (titles) => refineQuery(env, history, titles) : null, { keep })]);
+  const { fixed, kbHead, tail, team } = await buildInstructionParts(env, style, knowledge);
+  const head = fixed + kbHead;
+  const base = `${head}${tail}${team ? `\n\n${team}` : ""}`;
   // Câu mẫu của team chọn theo tin của khách: đặt sau phần cố định để giữ prompt cache
   const examples = examplesBlock(cfg(env, "PRODUCT_NAME"), pickExamples(style.examples, history));
   const show = imagesToShow(env, history);
   const instructions = (imagesNote) => [base, examples, customerBlock(customer), notesBlock(cfg(env, "PRODUCT_NAME"), notes), openGapsBlock(openGaps), imagesNote, handedOff ? handedOffNote(env) : earlierCase && EARLIER_CASE_NOTE].filter(Boolean).join("\n\n");
   const req = {
     instructions: instructions(show.size ? IMAGES_NOTE : noImagesNote(env)),
-    cacheChars: fixed.length, // mọi bản instructions của lần trả lời này đều bắt đầu bằng fixed
+    cacheChars: [fixed.length, head.length], // mọi bản instructions của lần trả lời này đều bắt đầu bằng fixed, rồi bằng head
     input: toInput(history, show, "high"),
     schemaName: "support_reply",
     schema: replySchema(tagKeys(env), { brief: briefOn(env), gaps: openGaps.length > 0 }),
@@ -394,7 +412,11 @@ export async function generateReply(env, history, { handedOff = false, customer 
   if (!["P1", "P2", "P3", "P4"].includes(r.priority)) r.priority = "P3";
   r.sources = Array.isArray(r.sources) ? r.sources.filter((x) => typeof x === "string").slice(0, 6) : [];
   r.questions = normQuestions(r.questions, tagKeys(env));
-  if (knowledge.info) r.kb = knowledge.info; // help center lớn: đã đọc mấy bài trên tổng số, và câu hỏi đã viết lại (khung Test the bot hiện ra)
+  if (session && knowledge.info?.ids?.length && env.KB) {
+    // Lần sau trong cuộc chat này đưa lại đúng các bài này (không ghi được thì chỉ mất cache, không ảnh hưởng câu trả lời)
+    await env.KB.put(stickyKey(session), JSON.stringify({ ids: knowledge.info.ids, at: Date.now() }), { expirationTtl: 3600 }).catch((e) => console.warn("[kb] Không lưu được các bài của cuộc chat:", e?.message || e));
+  }
+  if (knowledge.info) r.kb = { ...knowledge.info, ids: undefined }; // help center lớn: đã đọc mấy bài trên tổng số, và câu hỏi đã viết lại (khung Test the bot hiện ra)
   if (retried) r.retried = retried; // để khung Test the bot báo: lần đầu hỏng vì sao
   if (imagesFailed) r.imagesFailed = imagesFailed; // AI không mở được ảnh, đã trả lời không kèm ảnh
   else if (show.size) r.images = show.size; // số ảnh của khách AI đã xem

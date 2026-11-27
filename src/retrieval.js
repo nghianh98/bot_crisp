@@ -96,10 +96,13 @@ ${docs.map((d) => `- ${d.t}: ${d.u}`).join("\n")}
 </other_articles>`;
 }
 
-/* Kiến thức help center cho câu trả lời này → { text, extra?, info? }
+/* Kiến thức help center cho câu trả lời này → { text, more?, extra?, info? }
+   keep (tuỳ chọn): id các bài đã đưa cho AI ở lần trả lời trước trong cuộc chat này (info.ids). Có keep thì text là đúng các bài đó,
+   cùng thứ tự, nên giống hệt lần trước và Claude đọc từ cache; bài mới sát câu hỏi hơn thì nằm ở more, ra sau phần cache.
+   Cần quá nhiều bài mới (KB_STICKY_EXTRA) thì bỏ keep, chọn lại từ đầu.
    refine(titles) (tuỳ chọn): hỏi AI một lượt ngắn để viết lại câu hỏi và chọn bài theo tên (ai.js → refineQuery).
    Hỏng ở bước nào thì lùi về cách an toàn hơn (chọn theo từ khoá, hoặc đưa cả help center như trước). */
-export async function loadKnowledge(env, history, refine = null) {
+export async function loadKnowledge(env, history, refine = null, { keep = null } = {}) {
   if (!env.KB) return { text: "" };
   const all = async () => ({ text: (await env.KB.get("kb:text")) || "" });
   const full = Number(cfg(env, "KB_FULL_CHARS"));
@@ -128,12 +131,32 @@ export async function loadKnowledge(env, history, refine = null) {
     }
   }
   const sel = select(index, { query, picked, budget: Number(cfg(env, "KB_BUDGET_CHARS")), max: Number(cfg(env, "KB_MAX_ARTICLES")) });
-  const texts = local ? sel.chosen.map((i) => local[i].text) : await Promise.all(sel.chosen.map((i) => env.KB.get("page:" + index.docs[i].id)));
-  const got = sel.chosen.filter((_, k) => texts[k]);
-  if (!got.length) return all();
+  let baseIdx = sel.chosen; // phần cố định của cuộc chat (cache được)
+  let moreIdx = []; // bài mới cho câu hỏi này, đặt sau phần cache
+  if (!local && Array.isArray(keep) && keep.length) {
+    const pos = new Map(index.docs.map((d, i) => [d.id, i]));
+    const kept = keep.map((id) => pos.get(id)).filter((i) => i !== undefined); // giữ thứ tự cũ: văn bản phải giống hệt lần trước
+    const kSet = new Set(kept);
+    const fresh = sel.chosen.filter((i) => !kSet.has(i));
+    const freshChars = fresh.reduce((n, i) => n + (index.docs[i].c || 0), 0);
+    if (kept.length && fresh.length <= Number(cfg(env, "KB_STICKY_EXTRA")) && freshChars <= Number(cfg(env, "KB_BUDGET_CHARS")) / 2) {
+      baseIdx = kept;
+      moreIdx = fresh;
+    }
+  }
+  const loaded = (
+    await Promise.all([...baseIdx, ...moreIdx].map(async (i) => ({ i, text: local ? local[i].text : await env.KB.get("page:" + index.docs[i].id) })))
+  ).filter((x) => x.text);
+  if (!loaded.length) return all();
+  const inBase = new Set(baseIdx);
+  let baseDocs = loaded.filter((x) => inBase.has(x.i));
+  let moreDocs = loaded.filter((x) => !inBase.has(x.i));
+  if (!baseDocs.length) [baseDocs, moreDocs] = [loaded, []]; // các bài giữ lại không đọc được nữa: dùng bài mới làm phần cố định
+  const shown = new Set(loaded.map((x) => x.i));
   return {
-    text: texts.filter(Boolean).join("\n\n"),
-    extra: otherArticlesNote(sel.next.map((i) => index.docs[i])),
-    info: { used: got.length, total: index.docs.length, question, titles: got.map((i) => index.docs[i].t) },
+    text: baseDocs.map((x) => x.text).join("\n\n"),
+    more: moreDocs.map((x) => x.text).join("\n\n"),
+    extra: otherArticlesNote(sel.next.filter((i) => !shown.has(i)).map((i) => index.docs[i])),
+    info: { used: loaded.length, total: index.docs.length, question, titles: loaded.map((x) => index.docs[x.i].t), ids: local ? undefined : baseDocs.map((x) => index.docs[x.i].id) },
   };
 }

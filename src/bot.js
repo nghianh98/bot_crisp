@@ -181,7 +181,7 @@ export async function respond(env, websiteId, sessionId, { fingerprint, feedback
   const typing = env.__long ? setInterval(() => compose(env, websiteId, sessionId, true), 8000) : null;
   let r;
   try {
-    r = await generateReply(env, history, { handedOff, customer, earlierCase, notes: teamNotes(env, messages), openGaps: gaps });
+    r = await generateReply(env, history, { handedOff, customer, earlierCase, notes: teamNotes(env, messages), openGaps: gaps, session: sessionId });
   } catch (e) {
     clearInterval(typing);
     console.error("[ai] Lỗi AI:", e?.message || e);
