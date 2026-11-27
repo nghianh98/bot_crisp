@@ -24,6 +24,28 @@ export function Chips({ x }) {
   return out;
 }
 
+const MOOD = { happy: ["Happy", "c-answer"], worried: ["Worried", "c-gap"], frustrated: ["Frustrated", "c-urgent"], angry: ["Angry", "c-urgent"] }; // "neutral" has no label
+
+/** The customer asked several things in one go: each question with its own topic and mood */
+export function Questions({ x }) {
+  if (!x.qs || x.qs.length < 2) return null;
+  return (
+    <ul className="cv-qs">
+      {x.qs.map((q, i) => (
+        <li key={i}>
+          <span>{q.q}</span>
+          {MOOD[q.mood] ? <span className={`chip ${MOOD[q.mood][1]}`}>{MOOD[q.mood][0]}</span> : null}
+          {q.cat ? (
+            <span className="chip c-tag" title={tagLabel(q.cat)}>
+              {tagFull(q.cat)}
+            </span>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** ‹ November 2026 › : the month shown on Performance, Conversations and Suggestions */
 export function MonthNav() {
   const s = useStore();

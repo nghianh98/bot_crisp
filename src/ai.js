@@ -11,13 +11,16 @@ import { examplesBlock, getStyle, pickExamples, rulesOf } from "./style.js";
 import { getTraining } from "./training.js";
 import { aiError, clip } from "./util.js";
 
+// Cảm xúc của khách khi hỏi một câu (mỗi câu hỏi trong cùng loạt tin có thể khác nhau)
+export const MOODS = ["happy", "neutral", "worried", "frustrated", "angry"];
+
 // brief = true: thêm field handoff_brief (ghi chú bàn giao cho team, xem handoff.js)
 // gaps = true: thêm field gap_repeat (hội thoại đã có câu thiếu kiến thức đang mở, xem openGapsBlock)
 export const replySchema = (keys, { brief = false, gaps = false } = {}) => {
   const s = {
     type: "object",
     additionalProperties: false,
-    required: ["reply", "action", "category", "knowledge_gap", "urgent", "priority", "sources"],
+    required: ["reply", "action", "category", "knowledge_gap", "urgent", "priority", "sources", "questions"],
     properties: {
       reply: { type: "string", description: "Message to send to the customer" },
       action: { type: "string", enum: ["answer", "ask_info", "handoff"] },
@@ -26,6 +29,20 @@ export const replySchema = (keys, { brief = false, gaps = false } = {}) => {
       urgent: { type: "boolean", description: "true when the conversation is urgent, as defined in the instructions" },
       priority: { type: "string", enum: ["P1", "P2", "P3", "P4"], description: "How serious the customer's issue is (P1 critical … P4 low)" },
       sources: { type: "array", items: { type: "string" }, description: "ids of the snippets and urls of the articles used for this reply" },
+      questions: {
+        type: "array",
+        description: "Every separate question or request in the customer's latest messages, in the order they asked",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["text", "category", "mood"],
+          properties: {
+            text: { type: "string", description: "The question or request in a few words" },
+            category: { type: "string", enum: keys },
+            mood: { type: "string", enum: MOODS, description: "How the customer sounds when asking it" },
+          },
+        },
+      },
     },
   };
   if (brief) {
@@ -67,6 +84,7 @@ export function actionRules(env) {
   }
   lines.push(
     `- "category": the tag that best fits the topic of the conversation:\n${tagList(env)}`,
+    `- "questions": every separate question or request in the customer's latest messages, in the order they asked (at most 4; one item when there is only one). For each: "text" = the question in a few words, "category" = the tag for that question, "mood" = how the customer sounds when asking it (${MOODS.join(", ")}). A customer can sound different from one question to the next.`,
     '- "knowledge_gap": true when the snippets and help center do not contain what the customer asked.',
     `- "urgent": true when ${e.urgent}`,
     `- "priority": how serious the customer's issue is, judged from the whole conversation:
@@ -365,11 +383,21 @@ export async function generateReply(env, history, { handedOff = false, customer 
   if (!["answer", "ask_info", "handoff"].includes(r.action)) r.action = "handoff";
   if (!["P1", "P2", "P3", "P4"].includes(r.priority)) r.priority = "P3";
   r.sources = Array.isArray(r.sources) ? r.sources.filter((x) => typeof x === "string").slice(0, 6) : [];
+  r.questions = normQuestions(r.questions, tagKeys(env));
   if (knowledge.info) r.kb = knowledge.info; // help center lớn: đã đọc mấy bài trên tổng số, và câu hỏi đã viết lại (khung Test the bot hiện ra)
   if (retried) r.retried = retried; // để khung Test the bot báo: lần đầu hỏng vì sao
   if (imagesFailed) r.imagesFailed = imagesFailed; // AI không mở được ảnh, đã trả lời không kèm ảnh
   else if (show.size) r.images = show.size; // số ảnh của khách AI đã xem
   return r;
+}
+
+// Các câu hỏi AI tách ra từ loạt tin của khách → [{ q, cat?, mood }]: tối đa 4, bỏ mục trống, tag lạ thì bỏ, mood lạ thì "neutral"
+export function normQuestions(list, keys) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((x) => x && typeof x.text === "string" && x.text.trim())
+    .slice(0, 4)
+    .map((x) => ({ q: clip(x.text, 160, true), cat: keys.includes(x.category) ? x.category : undefined, mood: MOODS.includes(x.mood) ? x.mood : "neutral" }));
 }
 
 // "Tên sản phẩm (câu đầu của phần mô tả sản phẩm)", dùng cho các prompt phụ

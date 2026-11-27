@@ -305,6 +305,16 @@ select.in.inl { padding-right: 28px; background-position: right 9px center; }
 .when b { display: block; color: var(--ink2); font-weight: 600; }
 .ans { cursor: pointer; }
 .qtxt { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+/* Conversations: one entry per customer, their messages one under the other (cv- = this page only) */
+.row.cv-chat > .grow { min-width: 0; }
+.cv-msg { display: flex; gap: 10px; align-items: flex-start; padding-top: 12px; margin-top: 12px; border-top: 1px dashed var(--line); }
+.cv-msg:first-child { padding-top: 0; margin-top: 0; border-top: 0; }
+.cv-time { width: 44px; flex: none; font-size: 12.5px; color: var(--ink3); font-variant-numeric: tabular-nums; line-height: 1.6; }
+.cv-time b { display: block; color: var(--ink2); font-weight: 600; }
+.cv-body { flex: 1; min-width: 0; }
+.cv-body .qtxt { white-space: pre-line; } /* several messages sent in one go: one per line */
+.cv-qs { list-style: none; margin: 6px 0 2px; padding: 0 0 0 10px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.cv-qs li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--ink2); }
 .groups .row { align-items: center; }
 .samples { margin: 6px 0 0; padding-left: 18px; color: var(--ink2); font-size: 13px; }
 
@@ -423,6 +433,9 @@ pre.page { white-space: pre-wrap; font: 13px/1.55 var(--font); margin: 0; color:
   .row { flex-wrap: wrap; }
   .row > .acts { width: 100%; justify-content: flex-start; padding-left: 50px; }
   .row.conv > .acts { padding-left: 66px; }
+  .cv-msg { flex-wrap: wrap; }
+  .cv-body { flex: 1 1 calc(100% - 60px); }
+  .cv-msg .acts { width: 100%; padding-left: 54px; }
   .figs { grid-template-columns: 1fr 1fr; }
   .fig b { font-size: 22px; }
   .tbl th, .tbl td { padding: 10px 12px; }

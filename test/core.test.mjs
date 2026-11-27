@@ -12,11 +12,12 @@ import { alreadyNudged, claimDue, processFollowups, scheduleFollowup, unschedule
 import { appendLog, knownWebsite, openGaps, recordStats } from "../src/stats.js";
 import { loadDoc, updateDoc } from "../src/store.js";
 import { buildIndex, loadKnowledge, rank, select, splitArticles } from "../src/retrieval.js";
-import { callAI, generateReply, notesBlock } from "../src/ai.js";
+import { callAI, generateReply, normQuestions, notesBlock, replySchema } from "../src/ai.js";
 import { callClaude, claudeRequest, listClaudeModels } from "../src/claude.js";
 import { UserError } from "../src/util.js";
 import { BUDGET, contactRows, emailBody, exportQuestions, hideCodes, isSkipped, skipList } from "../src/questions.js";
 import { csvCell, questionsCsv } from "../admin-ui/src/lib/questions.js";
+import { groupByChat } from "../admin-ui/src/lib/chats.js";
 
 const env = { BOT_NAME: "Bot" };
 const msg = (from, content, t, extra = {}) => ({ from, type: "text", content, timestamp: t, fingerprint: t, ...extra });
@@ -33,6 +34,44 @@ test("shouldAnswer: only when the customer's message is the last one and is the 
   assert.equal(shouldAnswer(ms, 1), false); // a newer customer message exists
   assert.equal(shouldAnswer([...ms, msg("operator", "on it", 4)], 3), false);
   assert.equal(shouldAnswer([...ms, { from: "operator", type: "note", content: "x", timestamp: 4 }], 3), true); // notes don't count
+});
+
+test("Conversations: all replies of one customer become one entry, oldest message first", () => {
+  const at = (day, h, mi) => new Date(2026, 10, day, h, mi).getTime();
+  // newest first, as the page lists them
+  const list = [
+    { id: "a4", sid: "s1", t: at(27, 6, 5), q: "7790" },
+    { id: "b1", sid: "s2", t: at(27, 6, 2), q: "other customer" },
+    { id: "a3", sid: "s1", t: at(27, 6, 0), q: "2." },
+    { id: "a2", sid: "s1", t: at(27, 5, 59), q: "1." },
+    { id: "a1", sid: "s1", t: at(26, 23, 30), q: "yesterday, same chat" },
+    { id: "old", t: at(26, 9, 0), q: "from the old report, no conversation id" },
+    { id: "old2", t: at(26, 8, 0), q: "another old one" },
+  ];
+  const g = groupByChat(list);
+  assert.deepEqual(g.map((x) => x.items.map((i) => i.id)), [["a1", "a2", "a3", "a4"], ["b1"], ["old"], ["old2"]]); // a1 is from the day before: still the same customer
+  assert.deepEqual(groupByChat([]), []);
+});
+
+test("questions: one customer, several questions, each with its own topic and mood", () => {
+  const keys = ["bug", "billing"];
+  assert.ok(replySchema(keys).required.includes("questions"));
+  assert.deepEqual(replySchema(keys).properties.questions.items.properties.category.enum, keys);
+  const got = normQuestions(
+    [
+      { text: "  Why is it $45?  ", category: "billing", mood: "frustrated" },
+      { text: "geo location does not change", category: "made-up", mood: "sleepy" },
+      { text: "   ", category: "bug", mood: "angry" },
+      null,
+      { text: "3", category: "bug", mood: "happy" },
+      { text: "4", category: "bug", mood: "happy" },
+      { text: "5", category: "bug", mood: "happy" },
+    ],
+    keys
+  );
+  assert.deepEqual(got.slice(0, 2), [{ q: "Why is it $45?", cat: "billing", mood: "frustrated" }, { q: "geo location does not change", cat: undefined, mood: "neutral" }]);
+  assert.equal(got.length, 4); // at most 4, empty ones dropped
+  assert.deepEqual(normQuestions(undefined, keys), []);
 });
 
 test("toHistory merges turns, keeps images, drops notes", () => {

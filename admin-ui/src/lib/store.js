@@ -10,7 +10,7 @@ let state = {
   models: {}, // models each AI provider's key can use, for Settings: { openai, anthropic }, each undefined (not loaded), { loading }, { list } or { error }
   syncing: false, // this tab is running "Sync now"
   // Choices made in the interface, kept while moving between pages
-  ui: { tab: "snippets", q: "", exq: "", cf: "all", cq: "", month: null, groups: {} },
+  ui: { tab: "snippets", q: "", exq: "", month: null, groups: {} },
 };
 const subs = new Set();
 const subscribe = (f) => {

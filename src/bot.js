@@ -223,6 +223,7 @@ export async function respond(env, websiteId, sessionId, { fingerprint, feedback
     act: r.action, cat: r.category, urg: !!r.urgent, gap: newGap, pri: r.priority || undefined,
     src: (r.sources || []).slice(0, 5).map((x) => clip(x, 200)), ho: handedOff || undefined,
     img: r.images || undefined, // số ảnh của khách AI đã xem cho câu trả lời này
+    qs: r.questions?.length > 1 ? r.questions : undefined, // khách hỏi nhiều câu trong loạt tin: mỗi câu một chủ đề và một cảm xúc (trang Conversations)
     err: r.failed || undefined, // AI hỏng, khách nhận câu dự phòng (trang Conversations hiện nhãn "AI error")
   });
   if (!handedOff && r.action !== "handoff") await scheduleAfterReply(env, websiteId, sessionId, r.action);
