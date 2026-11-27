@@ -1,6 +1,6 @@
 // @ts-nocheck  (JavaScript thuần: tắt phần kiểm tra kiểu TypeScript của trình sửa code Cloudflare)
 // Luồng trả lời khách: nhận sự kiện từ Crisp, quyết định trả lời / hỏi thêm / chuyển cho team, nút hỏi ý kiến.
-import { aiReady, classify, generateReply } from "./ai.js";
+import { aiReady, classify, generateReply, reviewJudge } from "./ai.js";
 import { FEEDBACK_ID, cfg, currentMode, reviewMessage, reviewProblem } from "./config.js";
 import { compose, crisp, getCustomer, getMerchantKey, getMessages, getSegments, isBotMessage, operatorsOnline, sendFeedbackPicker, sendMessage, sendNote, updateSegments } from "./crisp.js";
 import { scheduleAfterReply, scheduleFollowup, unscheduleFollowup } from "./followup.js";
@@ -87,7 +87,15 @@ export async function onFeedback(env, websiteId, sessionId, fb) {
   }
   if (currentMode(env) === "off") return;
   // Tin xin review thay hẳn câu cảm ơn (nó tự có lời cảm ơn), để khách không nhận hai lời cảm ơn
-  await sendMessage(env, websiteId, sessionId, (await reviewAsk(env, websiteId, sessionId)) || env.__fu.thanksText);
+  // Trước khi xin: AI đọc lại cả cuộc chat (ai.js → reviewJudge). Không đọc được hoặc AI lỗi thì chỉ cảm ơn.
+  const judge = async () => {
+    if (!aiReady(env)) return false;
+    const history = toHistory(await getMessages(env, websiteId, sessionId), 40, true);
+    const v = await reviewJudge(env, history);
+    console.log(`[review] ${sessionId}: AI xét ${v.ok ? "nên xin" : "không xin"} (${v.reason})`);
+    return v.ok;
+  };
+  await sendMessage(env, websiteId, sessionId, (await reviewAsk(env, websiteId, sessionId, { judge })) || env.__fu.thanksText);
   if (env.__fu.close) {
     const now = Date.now();
     await scheduleFollowup(env, sessionId, { w: websiteId, step: "close", kind: "confirmed", from: now, due: now + 30 * 60000 });
@@ -100,11 +108,13 @@ const REVIEW_ASKED_MAX = 3000;
 /* Khách vừa bấm Helpful. Team đã bật xin review, cả chat sạch (chatIsClean) và merchant này chưa bị xin lần nào →
    tin xin review (nội dung team viết, {link} và {app} đã thay) để gửi thay câu cảm ơn. Nếu không → "".
    Lỗi gì cũng trả "": câu cảm ơn vẫn phải được gửi. Giữ chỗ (khóa merchant) trước khi gửi nên hai lần bấm không xin hai lần. */
-export async function reviewAsk(env, websiteId, sessionId, { answered = false } = {}) {
+export async function reviewAsk(env, websiteId, sessionId, { answered = false, judge = null } = {}) {
   const f = env.__fu;
   if (!f?.review || reviewProblem(f)) return "";
   try {
     if (!(await chatIsClean(env, sessionId, { answered }))) return "";
+    // judge: AI đọc cả cuộc chat rồi mới quyết định (bot đã giúp được thật chưa, khách có vui không). Không chắc thì không xin.
+    if (judge && !(await judge())) return "";
     const key = (await getMerchantKey(env, websiteId, sessionId)) || sessionId;
     const claimed = await updateDoc(env, REVIEW_ASKED, (cur) => {
       const m = cur && typeof cur === "object" ? { ...cur } : {};
@@ -202,10 +212,11 @@ export async function respond(env, websiteId, sessionId, { fingerprint, feedback
   if ((await getState(env, sessionId)) === "human") return;
   const segNow = await getSegments(env, websiteId, sessionId);
 
-  // Khách vừa gõ là đã xong / cảm ơn (AI báo solved), không hỏi gì thêm: coi như khách bấm Helpful. Chat sạch và bot đã trả lời
-  // thật ít nhất một câu thì gửi tin xin review THAY câu "You're welcome" của AI (tin đó tự có lời cảm ơn). Mỗi merchant một lần.
+  // Khách vừa gõ là đã xong / cảm ơn (AI báo solved), không hỏi gì thêm: coi như khách bấm Helpful.
+  // Xin review khi AI, sau khi đọc cả cuộc chat, thấy nên xin (review_ok: bot đã giúp được thật, khách vui, không còn gì dang dở),
+  // chat sạch và bot đã trả lời thật ít nhất một câu. Tin xin review gửi THAY câu "You're welcome" của AI. Mỗi merchant một lần.
   const solved = r.solved === true && r.action === "answer" && !handedOff && !r.urgent && !r.knowledge_gap && !feedbackNo && !r.failed;
-  if (solved) {
+  if (solved && r.review_ok) {
     const ask = await reviewAsk(env, websiteId, sessionId, { answered: true });
     if (ask) r.reply = ask;
   }

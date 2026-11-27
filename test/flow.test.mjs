@@ -23,7 +23,7 @@ function brain(req, world) {
   const asked = turns.some((t) => t.role === "assistant" && t.text.startsWith("ASK"));
   const handedOff = req.instructions.includes("ALREADY been handed off");
   const n = ++world.replies;
-  const base = { category: "other", knowledge_gap: false, urgent: false, priority: "P4", sources: [], questions: [], solved: false };
+  const base = { category: "other", knowledge_gap: false, urgent: false, priority: "P4", sources: [], questions: [], solved: false, review_ok: false };
   const out = (kind, action, extra = {}) => ({ ...base, reply: `${kind} #${n}`, action, ...extra });
   if (last.includes("aifail")) return null; // AI hỏng cả hai lần
   if (handedOff) return out("WAIT", "answer");
@@ -33,7 +33,8 @@ function brain(req, world) {
   if (last.includes("unknown feature")) return out("HANDOFF", "handoff", { knowledge_gap: true });
   if (last.includes("bug:") || last.includes("details:")) return asked ? out("HANDOFF", "handoff", { priority: "P3" }) : out("ASK", "ask_info", { priority: "P3" });
   if (last.includes("doesn't work") || last.includes("still need help")) return out("CLARIFY?", "answer");
-  if (last.includes("it works")) return out("SMALLTALK", "answer", { solved: true }); // khách xác nhận đã xong
+  if (last.includes("it works, finally")) return out("SMALLTALK", "answer", { solved: true }); // xong, nhưng cả cuộc chat không vui: AI không cho xin review
+  if (last.includes("it works")) return out("SMALLTALK", "answer", { solved: true, review_ok: true }); // khách xác nhận đã xong, cuộc chat ổn
   if (last.includes("how do i")) return out("ANSWER", "answer", { sources: ["https://help/a1"] });
   return out("SMALLTALK", "answer"); // chào, cảm ơn, ok
 }
@@ -55,6 +56,7 @@ export async function makeWorld(settings = {}) {
       w.aiCalls++;
       const name = body.text.format.name;
       if (name === "classification") return new Response(JSON.stringify({ status: "completed", output_text: JSON.stringify({ category: "other" }) }));
+      if (name === "review_check") { w.judged = (w.judged || 0) + 1; return new Response(JSON.stringify({ status: "completed", output_text: JSON.stringify({ ok: !w.judgeNo, reason: "test" }) })); }
       if (name === "search_plan") return new Response(JSON.stringify({ status: "completed", output_text: JSON.stringify({ question: "", keywords: [], articles: [] }) }));
       if (w.onAI) { const f = w.onAI; w.onAI = null; f(); }
       const r = brain(body, w);
@@ -314,6 +316,20 @@ test("review ask: a customer who types that it works is asked like one who taps 
   // Someone on the team is in the chat: the bot stays silent
   w = await chat(on, async (w) => { await w.user(Q); await w.operator("Hi"); await w.user("it works"); });
   assert.equal(asks(w), 0);
+
+  // Solved, but the AI read the whole chat and found it not a good moment (the customer struggled): no ask, the normal reply goes out
+  w = await chat(on, async (w) => { await w.user(Q); await w.user("it works, finally"); });
+  assert.equal(asks(w), 0);
+  assert.equal(sent(w, "SMALLTALK"), true);
+
+  // Tapping Helpful: the AI reads the whole chat first. It says no → only the thank-you; it says yes → the review ask
+  w = await chat(on, async (w) => { w.judgeNo = true; await w.user(Q); await w.click("yes"); });
+  assert.equal(w.judged, 1);
+  assert.equal(asks(w), 0);
+  assert.equal(sent(w, w.cfg.__fu.thanksText), true);
+  w = await chat(on, async (w) => { await w.user(Q); await w.click("yes"); });
+  assert.equal(w.judged, 1);
+  assert.equal(asks(w), 1);
 
   // Review ask switched off: the AI's own reply is sent, and the chat still counts as confirmed
   w = await chat({}, async (w) => { await w.user(Q); await w.user("it works"); });
