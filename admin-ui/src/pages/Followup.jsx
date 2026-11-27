@@ -23,6 +23,7 @@ function Flow({ F }) {
     <div className="flow" aria-label="What happens after the bot replies, in order">
       {step(true, "Step 1", "Bot replies", "with a link to the guide")}
       {step(F.feedback, "Right after", "Asks if it helped", `2 buttons: ${F.yesLabel} / ${F.noLabel}`)}
+      {step(F.review && F.reviewLink, "If it helped", "Asks for a review once", "in the thank-you message, only after a chat that went well")}
       {step(F.nudge, `Quiet for ${F.nudgeMin} min`, "Nudges once", "only if the customer hasn't replied")}
       {step(F.close, `Quiet for ${hours(F.closeHours)}`, "Closes the chat", F.autoResolve ? "and resolves it in Crisp" : "logged as no reply from the customer")}
     </div>
@@ -64,6 +65,9 @@ export default function Followup() {
       close: d.close,
       closeHours: d.closeHours,
       autoResolve: d.autoResolve,
+      review: d.review,
+      reviewLink: d.reviewLink.trim(),
+      reviewText: d.reviewText,
       fallbackText: d.fallbackText,
     };
     const r = await api("/api/settings", { followup });
@@ -102,6 +106,35 @@ export default function Followup() {
               Customer clicks helpful<small>The bot thanks them with this message. If they click not helpful, the bot asks what's still not working.</small>
             </label>
             {txt("ft", "thanksText", 300)}
+          </div>
+        </div>
+      </section>
+      <section className="sec">
+        <h2>Ask for a review</h2>
+        <div className="form">
+          <div className="fr">
+            <div className="lb">
+              After a chat that went well<small>Added to the thank-you message when the customer clicks Helpful, the bot handled the whole chat (no handoff, no teammate, no angry customer, no Not helpful) and this customer was never asked before</small>
+            </div>
+            <div>{flip("review", "Ask for a review")}</div>
+          </div>
+          <div className="fr">
+            <label htmlFor="rl">
+              Review link<small>Open your app in the Shopify App Store and copy the address. Ending it with #modal-show=WriteReviewModal opens the review window.</small>
+            </label>
+            <input className="in" id="rl" type="url" maxLength={300} placeholder="https://apps.shopify.com/your-app#modal-show=WriteReviewModal" value={d.reviewLink} onChange={(e) => up({ reviewLink: e.target.value })} />
+          </div>
+          <div className="fr">
+            <label htmlFor="rt">
+              Message
+              <small>
+                Put {"{link}"} where the link goes. Shopify doesn't allow asking for positive reviews or offering anything in return, so keep it neutral.{" "}
+                <button type="button" className="lk" onClick={() => up({ reviewText: S.meta.defaults.reviewText })}>
+                  Restore default
+                </button>
+              </small>
+            </label>
+            {txt("rt", "reviewText", 300, 3)}
           </div>
         </div>
       </section>

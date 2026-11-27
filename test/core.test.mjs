@@ -1,13 +1,13 @@
 // Test các hàm lõi (chạy: npm test). `npm run build` chạy test trước, nên test lỗi thì không deploy được.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { capHistory, oddShapes, onOperatorMessage, onVisitorMessage, pauseHours, resolvedSinceLastReply, respond, shouldAnswer, teamNotes, toHistory } from "../src/bot.js";
+import { capHistory, oddShapes, onOperatorMessage, onVisitorMessage, pauseHours, resolvedSinceLastReply, respond, reviewAsk, shouldAnswer, teamNotes, toHistory } from "../src/bot.js";
 import { apiAi, apiAnalytics, apiAnalyticsPeople, apiAnalyticsReset, apiLogUpdate, apiSettings, apiSnippets, apiState, apiTest } from "../src/admin/api.js";
 import { localNow, parseBusinessHours, parseDaysOff, teamAvailabilityNote, teamStatus, tzLabel } from "../src/time.js";
 import { statusPage } from "../src/admin/pages.js";
-import { withConfig } from "../src/config.js";
+import { normFollowup, reviewProblem, withConfig } from "../src/config.js";
 import { effortLevel } from "../src/config.js";
-import { freshTimestamp, getMessages, verifySignature } from "../src/crisp.js";
+import { freshTimestamp, getMessages, merchantKey, verifySignature } from "../src/crisp.js";
 import { alreadyNudged, claimDue, processFollowups, scheduleFollowup, unscheduleFollowup } from "../src/followup.js";
 import { appendLog, knownWebsite, openGaps, recordStats } from "../src/stats.js";
 import { loadDoc, updateDoc } from "../src/store.js";
@@ -1140,3 +1140,82 @@ test("oddShapes reports message shapes the bot does not fully read, without any 
   assert.equal(odd[1].type, "sticker");
   assert.ok(!JSON.stringify(odd).includes("secret.example"));
 });
+
+test("review ask: off until there is a link; the link must be from the App Store and the words neutral", () => {
+  const d = normFollowup({});
+  assert.equal(d.review, false);
+  assert.equal(d.reviewLink, "");
+  assert.ok(d.reviewText.includes("{link}"));
+  assert.equal(reviewProblem(d), ""); // off: nothing to check
+  const on = { ...d, review: true, reviewLink: "https://apps.shopify.com/transtore#modal-show=WriteReviewModal" };
+  assert.equal(reviewProblem(on), "");
+  assert.match(reviewProblem({ ...on, reviewLink: "" }), /Add the review link/);
+  assert.match(reviewProblem({ ...on, reviewLink: "https://example.com/review" }), /apps\.shopify\.com/);
+  assert.match(reviewProblem({ ...on, reviewText: "Please review us" }), /\{link\}/);
+  for (const bad of ["Leave us a 5 star review {link}", "Positive feedback keeps us going! {link}", "Get a discount for a review {link}", "Leave a great review {link} ⭐"]) assert.match(reviewProblem({ ...on, reviewText: bad }), /Remove/, bad);
+  assert.equal(reviewProblem({ ...on, reviewText: "Feel free to share your experience: {link}" }), ""); // neutral wording is fine
+  assert.equal(merchantKey({ email: "A@B.com", data: { plan: "pro", Shop_Domain: " X.myshopify.com " } }), "x.myshopify.com");
+  assert.equal(merchantKey({ email: "A@B.com", data: {} }), "a@b.com");
+  assert.equal(merchantKey({}), null);
+});
+
+test("review ask: only after a chat that went well, once per merchant", async () => {
+  const e = await withConfig({ KB: fakeKV(), BOT_NAME: "Bot", CRISP_IDENTIFIER: "i", CRISP_KEY: "k" });
+  e.__fu = { ...e.__fu, review: true, reviewLink: "https://apps.shopify.com/transtore#modal-show=WriteReviewModal" };
+  const month = localNow(e).month;
+  const seed = async (stats, items) => {
+    e.KB.m.set(`stats:${month}`, JSON.stringify({ conv: {}, botConv: {}, human: {}, ...stats }));
+    e.KB.m.set(`log:${month}`, JSON.stringify({ items, legacy: true }));
+  };
+  const shops = { s1: "one.myshopify.com", s2: "one.myshopify.com", s3: "two.myshopify.com", s4: "three.myshopify.com", s5: "four.myshopify.com", s6: "five.myshopify.com" };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const sid = /conversation\/(\w+)\/meta/.exec(String(url))?.[1];
+    return new Response(JSON.stringify({ error: false, data: { data: { shop: shops[sid] } } }));
+  };
+  try {
+    const ok = (sid) => ({ id: `${sid}a`, sid, act: "answer", t: 1 });
+    const allOk = { botConv: { s1: "bot", s2: "bot", s3: "bot", s4: "bot", s5: "bot", s6: "bot" } };
+    await seed(allOk, ["s1", "s2", "s3"].map(ok));
+    const text = await reviewAsk(e, "w", "s1");
+    assert.ok(text.includes("https://apps.shopify.com/transtore#modal-show=WriteReviewModal") && !text.includes("{link}"));
+    assert.equal(await reviewAsk(e, "w", "s1"), ""); // a second click in the same chat
+    assert.equal(await reviewAsk(e, "w", "s2"), ""); // another chat of the same store
+    assert.ok(await reviewAsk(e, "w", "s3")); // another store
+    // chats that did not go well are never asked, and don't use up the merchant's one time
+    await seed({ botConv: { ...allOk.botConv, s4: "handoff" } }, [ok("s4")]);
+    assert.equal(await reviewAsk(e, "w", "s4"), "");
+    await seed({ ...allOk, human: { s4: "27" } }, [ok("s4")]);
+    assert.equal(await reviewAsk(e, "w", "s4"), "");
+    for (const bad of [{ urg: true }, { gap: true }, { act: "handoff" }, { fb: "down" }]) {
+      await seed(allOk, [ok("s4"), { ...ok("s4"), id: "x", ...bad }]);
+      assert.equal(await reviewAsk(e, "w", "s4"), "", JSON.stringify(bad));
+    }
+    await seed(allOk, [ok("s4")]);
+    assert.ok(await reviewAsk(e, "w", "s4")); // the same store, once the chat is fine
+    // off, or a link that is not from the App Store: nothing
+    await seed(allOk, [ok("s5")]);
+    e.__fu = { ...e.__fu, review: false };
+    assert.equal(await reviewAsk(e, "w", "s5"), "");
+    e.__fu = { ...e.__fu, review: true, reviewLink: "https://example.com/x" };
+    assert.equal(await reviewAsk(e, "w", "s5"), "");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("review ask: the admin page can't save a review message that breaks Shopify's rules", async () => {
+  const KB = fakeKV();
+  const env = await withConfig({ KB });
+  const link = "https://apps.shopify.com/transtore#modal-show=WriteReviewModal";
+  await assert.rejects(apiSettings(env, { followup: { review: true } }, "Linh"), /Add the review link/);
+  await assert.rejects(apiSettings(env, { followup: { reviewLink: "https://example.com/x" } }, "Linh"), /apps\.shopify\.com/);
+  await assert.rejects(apiSettings(env, { followup: { review: true, reviewLink: link, reviewText: "Leave a 5 star review {link}" } }, "Linh"), /Remove/);
+  assert.equal((await getJSONFromKV(KB, "cfg:settings"))?.followup?.review, undefined); // nothing was saved
+  const saved = await apiSettings(env, { followup: { review: true, reviewLink: ` ${link} ` } }, "Linh");
+  assert.equal(saved.followup.review, true);
+  assert.equal(saved.followup.reviewLink, link);
+  // saving something else while a review message is off never trips over it
+  await apiSettings(await withConfig({ KB }), { followup: { review: false, thanksText: "Thanks!" } }, "Linh");
+});
+const getJSONFromKV = async (KB, key) => JSON.parse((await KB.get(key)) || "null");

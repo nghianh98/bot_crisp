@@ -95,7 +95,18 @@ export function pvFeedback(i, v) {
   const m = P.msgs[i];
   const msgs = P.msgs.map((x, k) => (k === i ? { ...x, fbDone: true } : x));
   if (v === "yes") {
-    put({ msgs: [...msgs, { role: "user", content: m.meta.feedback.yes }, { role: "assistant", content: m.meta.feedback.thanks, note: "Recorded: the customer confirmed it's solved." }] });
+    const fb = m.meta.feedback;
+    put({
+      msgs: [
+        ...msgs,
+        { role: "user", content: fb.yes },
+        {
+          role: "assistant",
+          content: fb.review ? `${fb.thanks}\n\n${fb.review}` : fb.thanks,
+          note: fb.review ? "Recorded: the customer confirmed it's solved. The review request is only sent when the whole chat went well and this customer hasn't been asked before." : "Recorded: the customer confirmed it's solved.",
+        },
+      ],
+    });
   } else {
     put({ msgs });
     pvAsk(m.meta.feedback.no);

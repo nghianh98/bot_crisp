@@ -186,6 +186,10 @@ export const FOLLOWUP_DEFAULT = {
   close: true,
   closeHours: 24,
   autoResolve: false,
+  // Xin review (App Store) ngay trong câu cảm ơn khi khách bấm Helpful và cả chat sạch. Mỗi merchant một lần. Tắt cho tới khi có link.
+  review: false,
+  reviewLink: "",
+  reviewText: "If you have a minute, we'd value your honest feedback on our app: {link}\nNo worries if not now, just ignore this message.",
   // Câu gửi khách khi AI không trả lời được (AI lỗi hoặc quá chậm, kể cả sau khi thử lại)
   fallbackText: "Sorry, I couldn't answer that right now. Our team will get back to you as soon as possible.",
 };
@@ -368,8 +372,26 @@ export function normFollowup(x) {
     close: b("close"),
     closeHours: num(x.closeHours, 1, 168, d.closeHours),
     autoResolve: b("autoResolve"),
+    review: b("review"),
+    reviewLink: clip(x.reviewLink ?? d.reviewLink, 300),
+    reviewText: clip(x.reviewText ?? d.reviewText, 300, true) || d.reviewText,
     fallbackText: t("fallbackText", 300),
   };
+}
+
+/* Luật review của Shopify (shopify.dev → Manage app reviews): xin bằng lời trung lập, không gợi review tốt, không kèm ưu đãi.
+   → câu báo lỗi cho trang admin khi Save, hoặc "" nếu ổn. */
+const REVIEW_BANNED = /\b(?:5|five)[\s-]?stars?\b|\bpositive\b|\b(?:good|great|best|glowing)\s+reviews?\b|\bdiscount\b|\bcoupon\b|\brewards?\b|\bgift\b|\bbonus\b|\bin (?:return|exchange)\b|\bfree (?:month|trial|credit|plan|upgrade)\b|⭐|★/i;
+export function reviewProblem(f) {
+  const link = String(f.reviewLink || "").trim();
+  if (link && !/^https:\/\/apps\.shopify\.com\/\S+$/i.test(link)) return "The review link must start with https://apps.shopify.com/ (open your app in the Shopify App Store and copy the address).";
+  const bad = REVIEW_BANNED.exec(f.reviewText || "");
+  if (bad) return `Remove "${bad[0]}" from the review message. Shopify doesn't allow asking for positive reviews or offering anything in return.`;
+  if (f.review) {
+    if (!link) return "Add the review link first.";
+    if (!String(f.reviewText || "").includes("{link}")) return "The review message needs {link} where the link should go.";
+  }
+  return "";
 }
 
 export { SETTINGS_VERSION, upgradeSettings };

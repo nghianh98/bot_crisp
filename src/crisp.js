@@ -143,6 +143,24 @@ export async function getCustomer(env, websiteId, sessionId) {
   }
 }
 
+/* Khóa của merchant để mỗi merchant chỉ bị xin review một lần dù mở nhiều chat: domain/tên store app gửi vào Crisp (trường có
+   "shop", "store" hoặc "domain" trong tên), không có thì email. → null khi không biết. */
+export function merchantKey(meta) {
+  const d = meta?.data && typeof meta.data === "object" ? meta.data : {};
+  const k = Object.keys(d).find((x) => /shop|store|domain/i.test(x) && typeof d[x] === "string" && d[x].trim());
+  const v = (k && d[k]) || meta?.email;
+  return v ? String(v).trim().toLowerCase().slice(0, 120) : null;
+}
+
+export async function getMerchantKey(env, websiteId, sessionId) {
+  try {
+    return merchantKey(await crisp(env, "GET", `/website/${websiteId}/conversation/${sessionId}/meta`));
+  } catch (e) {
+    console.warn("[crisp] Không đọc được thông tin merchant:", e?.message || e);
+    return null;
+  }
+}
+
 export async function getSegments(env, websiteId, sessionId) {
   const meta = await crisp(env, "GET", `/website/${websiteId}/conversation/${sessionId}/meta`);
   return meta?.segments || [];

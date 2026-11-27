@@ -1,13 +1,14 @@
 // @ts-nocheck  (JavaScript thuần: tắt phần kiểm tra kiểu TypeScript của trình sửa code Cloudflare)
 // Luồng trả lời khách: nhận sự kiện từ Crisp, quyết định trả lời / hỏi thêm / chuyển cho team, nút hỏi ý kiến.
 import { aiReady, classify, generateReply } from "./ai.js";
-import { FEEDBACK_ID, cfg, currentMode } from "./config.js";
-import { compose, crisp, getCustomer, getMessages, getSegments, isBotMessage, operatorsOnline, sendFeedbackPicker, sendMessage, sendNote, updateSegments } from "./crisp.js";
+import { FEEDBACK_ID, cfg, currentMode, reviewProblem } from "./config.js";
+import { compose, crisp, getCustomer, getMerchantKey, getMessages, getSegments, isBotMessage, operatorsOnline, sendFeedbackPicker, sendMessage, sendNote, updateSegments } from "./crisp.js";
 import { scheduleAfterReply, scheduleFollowup, unscheduleFollowup } from "./followup.js";
 import { handoffNote } from "./handoff.js";
 import { runSoon } from "./runner.js";
 import { clearState, getState, setState } from "./state.js";
-import { appendLog, markLog, openGaps, recordHuman, recordStats } from "./stats.js";
+import { appendLog, chatIsClean, markLog, openGaps, recordHuman, recordStats } from "./stats.js";
+import { updateDoc } from "./store.js";
 import { tagKeys, tagName, tagOfSegment } from "./tags.js";
 import { clip, list, sleep, uid } from "./util.js";
 
@@ -85,10 +86,40 @@ export async function onFeedback(env, websiteId, sessionId, fb) {
     return respond(env, websiteId, sessionId, { feedbackNo: true });
   }
   if (currentMode(env) === "off") return;
-  await sendMessage(env, websiteId, sessionId, env.__fu.thanksText);
+  const review = await reviewAsk(env, websiteId, sessionId);
+  await sendMessage(env, websiteId, sessionId, review ? `${env.__fu.thanksText}\n\n${review}` : env.__fu.thanksText);
   if (env.__fu.close) {
     const now = Date.now();
     await scheduleFollowup(env, sessionId, { w: websiteId, step: "close", kind: "confirmed", from: now, due: now + 30 * 60000 });
+  }
+}
+
+const REVIEW_ASKED = "review:asked"; // { khóa merchant: lúc xin } để không xin lần hai
+const REVIEW_ASKED_MAX = 3000;
+
+/* Khách vừa bấm Helpful. Team đã bật xin review, cả chat sạch (chatIsClean) và merchant này chưa bị xin lần nào →
+   đoạn xin review (nội dung team viết, {link} thay bằng link) để gắn vào câu cảm ơn. Nếu không → "".
+   Lỗi gì cũng trả "": câu cảm ơn vẫn phải được gửi. Giữ chỗ (khóa merchant) trước khi gửi nên hai lần bấm không xin hai lần. */
+export async function reviewAsk(env, websiteId, sessionId) {
+  const f = env.__fu;
+  if (!f?.review || reviewProblem(f)) return "";
+  try {
+    if (!(await chatIsClean(env, sessionId))) return "";
+    const key = (await getMerchantKey(env, websiteId, sessionId)) || sessionId;
+    const claimed = await updateDoc(env, REVIEW_ASKED, (cur) => {
+      const m = cur && typeof cur === "object" ? { ...cur } : {};
+      if (m[key]) return undefined; // đã xin merchant này rồi
+      m[key] = Date.now();
+      const keys = Object.keys(m);
+      if (keys.length > REVIEW_ASKED_MAX) for (const k of keys.sort((a, b) => m[a] - m[b]).slice(0, keys.length - REVIEW_ASKED_MAX)) delete m[k];
+      return m;
+    });
+    if (!claimed) return "";
+    console.log(`[review] Xin review trong ${sessionId}`);
+    return f.reviewText.replaceAll("{link}", f.reviewLink.trim());
+  } catch (e) {
+    console.warn("[review] Lỗi, chỉ gửi câu cảm ơn:", e?.message || e);
+    return "";
   }
 }
 
