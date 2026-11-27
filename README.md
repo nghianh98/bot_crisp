@@ -55,6 +55,29 @@ npm run dev:ui
 
 Sau lần deploy đầu có các thay đổi này, bấm **Sync now** ở trang Knowledge một lần để tạo bảng tra bài.
 
+### Luồng code (cho người mới đọc `src/`)
+
+```
+Crisp webhook → worker.js (onHook: kiểm chữ ký) → bot.js (handleEvent)
+  message:send      → onVisitorMessage → Conversation (Durable Object, gộp tin) → respond()
+  message:received  → onOperatorMessage (nhân viên vào: bot im)
+  session:set_state → onResolved (bật lại bot, gắn tag)
+respond(): đọc cả cuộc chat → kiểm có nên trả lời → ai.js (generateReply) → gửi tin, gắn segment, ghi nhật ký
+cron mỗi phút → followup.js (nhắc khách, kết thúc ca) + knowledge.js (sync help center)
+/admin, /api/* → admin/api.js (chia đường dẫn) → admin/api/*.js (mỗi trang admin một file)
+```
+
+Trạng thái của từng hội thoại nằm trong KV (`src/state.js`), tự hết hạn sau 14 ngày:
+
+| Trạng thái | Nghĩa là | Ai đặt | Ai xoá |
+|---|---|---|---|
+| (trống) | Bot trả lời bình thường | | |
+| `human` | Nhân viên đã nhắn: bot im hẳn | `onOperatorMessage` | `onResolved`; hoặc `respond()` khi thấy hội thoại đã Resolve trước tin mới của khách |
+| `handoff` | Bot đã chuyển người: bot chỉ trấn an khách trong lúc chờ team | `respond()` khi AI chọn `handoff`, hoặc khi AI hỏng hai lần liền | `onResolved`; hoặc `respond()` khi khách im quá số giờ ở Escalation rồi nhắn lại (coi là chat mới) |
+| `failed` | AI hỏng, bot đã gửi câu dự phòng: tin kế tiếp của khách bot thử trả lời lại | `respond()` khi AI lỗi | `respond()` khi lần sau AI trả lời được; `onResolved` |
+
+Dọn code: `npm run format` (Prettier) và `npm run lint` (ESLint; `npm test` chạy lint trước).
+
 ## Kiểm tra trước khi đưa lên
 
 ```bash
