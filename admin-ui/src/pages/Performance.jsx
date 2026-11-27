@@ -1,7 +1,7 @@
 // Performance: automation, involvement, resolution and satisfaction rates; funnel; customers per day; topics.
 import { DailyChart, Fig, Funnel, MonthNav } from "../components/common.jsx";
 import { Header } from "../components/ui.jsx";
-import { fmtDay, monthLabel, n, pct, tok } from "../lib/format.js";
+import { fmtDay, monthLabel, n, pct, tok, usd } from "../lib/format.js";
 import { useAnalytics } from "../lib/hooks.js";
 import { shownMonth, tagFull, tagLabel, useStore } from "../lib/store.js";
 
@@ -227,18 +227,24 @@ export default function Performance() {
         <h2>AI usage</h2>
         {u && u.calls ? (
           <>
-            <div className="figs">
+            <div className="figs mid">
               <Fig value={n(u.calls)} label="AI calls" sub={`About ${tok((u.input + u.output) / u.calls)} tokens per call`} />
               <Fig value={tok(u.input)} label="Input tokens" sub={u.cached ? `${pct(u.cached, u.input)} of them were read from the AI's cache` : "What the bot sent to the AI"} />
               <Fig value={tok(u.output)} label="Output tokens" sub="The AI's answers, including its thinking" />
+              <Fig
+                value={usd(u.cost)}
+                label="Estimated cost"
+                sub={u.cost == null ? "No price known for this model" : u.unpriced.length ? `Without ${u.unpriced.join(", ")}: no price known` : "From list prices, can differ from your bill"}
+              />
             </div>
             <table className="tbl">
               <thead>
                 <tr>
                   <th>AI</th>
-                  <th className="num">Calls</th>
-                  <th className="num">Input</th>
-                  <th className="num">Output</th>
+                  <th className="num mid">Calls</th>
+                  <th className="num mid">Input</th>
+                  <th className="num mid">Output</th>
+                  <th className="num mid">Est. cost</th>
                 </tr>
               </thead>
               <tbody>
@@ -248,15 +254,16 @@ export default function Performance() {
                       <b>{x.provider}</b>
                       <div className="meta">{x.model}</div>
                     </td>
-                    <td className="num">{n(x.calls)}</td>
-                    <td className="num">{tok(x.input)}</td>
-                    <td className="num">{tok(x.output)}</td>
+                    <td className="num mid">{n(x.calls)}</td>
+                    <td className="num mid">{tok(x.input)}</td>
+                    <td className="num mid">{tok(x.output)}</td>
+                    <td className="num mid">{usd(x.cost)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
             <p className="note">
-              The bot counts these from what Claude and OpenAI report back, so you can compare them with the Usage page of your provider. It includes Test the bot and syncing the help center, and isn't a bill.
+              The bot counts these from what Claude and OpenAI report back, so you can compare them with the Usage page of your provider. It includes Test the bot and syncing the help center. The cost is an estimate from list prices on 27 Nov 2026, with no discounts, so it isn't a bill.
               {u.since ? ` The first call was counted on ${fmtDay(u.since)}.` : ""}
             </p>
           </>

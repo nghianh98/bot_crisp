@@ -13,6 +13,8 @@ export const tok = (v) => {
   if (x >= 1e3) return `${(x / 1e3).toFixed(1)}k`;
   return String(Math.round(x));
 };
+// Dollars for the cost estimate: null → "–", under a cent → "<$0.01"
+export const usd = (v) => (v == null ? "–" : v > 0 && v < 0.01 ? "<$0.01" : `$${v.toFixed(v >= 100 ? 0 : 2)}`);
 export const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "–");
 export const pad = (x) => String(x).padStart(2, "0");
 export const fmtDay = (t) => {

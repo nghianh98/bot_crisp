@@ -237,6 +237,9 @@ select.in.inl { padding-right: 28px; background-position: right 9px center; }
 .fig b { display: block; font-size: 26px; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 .fig span { display: block; font-weight: 600; font-size: 13.5px; margin-top: 4px; }
 .fig small { display: block; color: var(--ink3); font-size: 12.5px; margin-top: 2px; }
+/* .mid centers the text of the figures; .tbl .mid centers a column of numbers under its heading */
+.figs.mid .fig { text-align: center; }
+.tbl th.mid, .tbl td.mid { text-align: center; }
 
 /* ---------- Tables ---------- */
 .tbl { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; font-size: 14px; }
