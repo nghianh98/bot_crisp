@@ -25,13 +25,17 @@ export const BRIEF_SCHEMA = {
 };
 
 // lang: ngôn ngữ viết ghi chú; extra: team dặn thêm nên ghi gì (cả hai sửa ở Escalation)
-export const briefRule = (env) => `- "handoff_brief": when action is "handoff", a private note for the support team. The customer never sees it; the team reads it before replying, so they should not need to scroll up. Always write it in ${env.__esc.noteLang}, short and factual: only what is in the conversation, never guess or invent.
+// "\" ở cuối dòng: nối với dòng dưới, không thêm ký tự nào vào prompt
+export const briefRule = (env) => `- "handoff_brief": when action is "handoff", a private note for the support team. \
+The customer never sees it; the team reads it before replying, so they should not need to scroll up. \
+Always write it in ${env.__esc.noteLang}, short and factual: only what is in the conversation, never guess or invent.
   reason: why a human is needed (a few words). summary: one sentence on what the customer needs.
   impact: who or what is affected and how badly (blocked or just inconvenienced, their own customers affected or not, since when), from what the customer said.
   details: facts the customer gave (account or site, page, error text, plan, amounts, dates), one per item.
   repro: only for bugs, the steps to see the problem (exact page, button, error text as the customer wrote it); empty list otherwise or if unknown.
   tried: what the customer already tried and what you already told them. missing: what the team still needs to ask (empty list if nothing).
-  next_step: the first thing the team should do (for example: check their setup, refund the duplicate charge, reply to an angry customer first).${env.__esc.noteExtra ? `\n  From the team, about this note: ${env.__esc.noteExtra.replace(/\n+/g, " ")}` : ""}
+  next_step: the first thing the team should do (for example: check their setup, refund the duplicate charge, reply to an angry customer first).\
+${env.__esc.noteExtra ? `\n  From the team, about this note: ${env.__esc.noteExtra.replace(/\n+/g, " ")}` : ""}
   For any other action, leave every field empty ("" and []).`;
 
 const line = (v, n = 300) => clip(v, n);

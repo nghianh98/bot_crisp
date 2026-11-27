@@ -154,7 +154,13 @@ export async function listClaudeModels(env, key, workspace = "") {
     const msg = data?.error?.message || "";
     if (res.status === 401) throw Object.assign(new UserError("Anthropic didn't accept this key. Check that you copied the whole key and that it hasn't expired or been deleted."), { status: 401 });
     if (res.status === 400 && NO_WORKSPACE.test(msg)) {
-      throw Object.assign(new UserError("This key isn't tied to one workspace, so Claude needs to know which workspace to use. Fill in Workspace ID (Claude Console → Workspaces → ID column), or create a key for a single workspace."), { status: 400, code: "workspace" });
+      throw Object.assign(
+        new UserError(
+          "This key isn't tied to one workspace, so Claude needs to know which workspace to use. " +
+            "Fill in Workspace ID (Claude Console → Workspaces → ID column), or create a key for a single workspace."
+        ),
+        { status: 400, code: "workspace" }
+      );
     }
     if (/workspace/i.test(msg) && (res.status === 400 || res.status === 404)) throw Object.assign(new UserError(`Anthropic didn't accept the workspace ID: ${msg}`), { status: res.status, code: "workspace" });
     if (!res.ok) throw Object.assign(new UserError(`Anthropic ${res.status}: ${msg || "unknown error"}`), { status: res.status });

@@ -67,7 +67,12 @@ export const getStyle = async (env) => normStyle(env.KB ? await getJSON(env, STY
 export const rulesOf = (style) => (style?.rules == null ? DEFAULT_RULES : style.rules);
 
 // Bỏ dấu tiếng Việt, chữ thường, tách từ (≥ 3 ký tự) để so độ gần giữa tin của khách và câu mẫu
-const STOP = new Set("the and for you your are can with this that have has not but our from was were will would could should please there here what when where which who how why its it's i'm i've don't doesn't into about just also they them their then than more some any all one out get got let may like need want".split(" "));
+const STOP = new Set(
+  (
+    "the and for you your are can with this that have has not but our from was were will would could should please there here what when where which who how why " +
+    "its it's i'm i've don't doesn't into about just also they them their then than more some any all one out get got let may like need want"
+  ).split(" ")
+);
 export const terms = (s) =>
   String(s || "")
     .toLowerCase()

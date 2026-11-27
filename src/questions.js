@@ -146,10 +146,17 @@ export function contactRows(env, chat, messages, from, to) {
 // Lỗi của Crisp → câu nói rõ phải làm gì
 function crispProblem(e) {
   if (e?.status === 403) {
-    return new UserError(`Crisp didn't let the bot list the conversations (403 ${e.reason || "not allowed"}). The plugin's production token needs the scope website:conversation:sessions (read): add it in Crisp Marketplace → your plugin → Tokens, then try again.`);
+    return new UserError(
+      `Crisp didn't let the bot list the conversations (403 ${e.reason || "not allowed"}). ` +
+        `The plugin's production token needs the scope website:conversation:sessions (read): add it in Crisp Marketplace → your plugin → Tokens, then try again.`
+    );
   }
   if (e?.status === 429 || e?.status === 420) {
-    return new UserError("Crisp says the plugin has used up its requests for today, so the export stopped. Until the quota resets the bot may not be able to reply to customers either. Try a shorter period tomorrow, or ask Crisp to raise the plugin's daily quota in the Marketplace.");
+    return new UserError(
+      "Crisp says the plugin has used up its requests for today, so the export stopped. " +
+        "Until the quota resets the bot may not be able to reply to customers either. " +
+        "Try a shorter period tomorrow, or ask Crisp to raise the plugin's daily quota in the Marketplace."
+    );
   }
   return new UserError(`Crisp didn't answer, so the export stopped: ${e?.message || e}`);
 }

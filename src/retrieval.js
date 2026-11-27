@@ -91,7 +91,8 @@ export function select(index, { query = "", picked = [], budget = 80000, max = 1
 export function otherArticlesNote(docs) {
   if (!docs.length) return "";
   return `<other_articles>
-The help center has more articles than the ones loaded above. The articles below were NOT loaded for this reply (title and url only): never state what they say. If none of the loaded articles answers the question and one of these titles clearly matches it, you may give the customer that link.
+The help center has more articles than the ones loaded above. The articles below were NOT loaded for this reply (title and url only): never state what they say. \
+If none of the loaded articles answers the question and one of these titles clearly matches it, you may give the customer that link.
 ${docs.map((d) => `- ${d.t}: ${d.u}`).join("\n")}
 </other_articles>`;
 }

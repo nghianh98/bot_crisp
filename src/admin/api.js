@@ -775,7 +775,12 @@ export async function apiSuggest(env, body) {
   const items = (await readLog(env, month)).items.filter((x) => x.gap && !x.st && x.q).slice(-80);
   if (items.length < 2) bad("Grouping needs at least 2 open questions.");
   const r = await callAI(env, {
-    instructions: `You help the support team of ${productLine(env)} improve their support chatbot. Below is a numbered list of customer questions the bot could not answer with its knowledge. Group questions about the same missing knowledge (at most 8 groups, biggest first; a question may stay alone in its group). For each group give: "title": a short English description of the missing knowledge (max 12 words); "question": one clear English question that covers the group, to be used as a snippet title; "items": the numbers of the questions in the group.`,
+    instructions:
+      `You help the support team of ${productLine(env)} improve their support chatbot. ` +
+      "Below is a numbered list of customer questions the bot could not answer with its knowledge. " +
+      "Group questions about the same missing knowledge (at most 8 groups, biggest first; a question may stay alone in its group). " +
+      'For each group give: "title": a short English description of the missing knowledge (max 12 words); ' +
+      '"question": one clear English question that covers the group, to be used as a snippet title; "items": the numbers of the questions in the group.',
     input: [{ role: "user", content: items.map((x, i) => `${i + 1}. ${x.q.replace(/\s+/g, " ")}`).join("\n") }],
     schemaName: "gap_groups",
     schema: {

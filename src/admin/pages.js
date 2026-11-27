@@ -12,15 +12,18 @@ tr:last-child td{border-bottom:0}.muted{color:#6b7591}a{color:#2a5be8}code{backg
 .login{max-width:380px;margin:12vh auto;padding:32px;background:#fff;border:1px solid #e3e6ee;border-radius:14px}
 .mark{width:36px;height:36px;border-radius:10px;background:#f0661e;display:grid;place-items:center;color:#fff;font-weight:700;margin-bottom:16px}
 label{display:block;font-size:13px;font-weight:600;margin:16px 0 6px}input{width:100%;padding:11px 12px;border:1px solid #cfd4df;border-radius:8px;font:inherit}
-input:focus{outline:2px solid #2a5be8;outline-offset:1px;border-color:#2a5be8}button{margin-top:20px;width:100%;padding:12px;border:0;border-radius:8px;background:#2a5be8;color:#fff;font:600 15px "Be Vietnam Pro",system-ui,sans-serif;cursor:pointer}
+input:focus{outline:2px solid #2a5be8;outline-offset:1px;border-color:#2a5be8}\
+button{margin-top:20px;width:100%;padding:12px;border:0;border-radius:8px;background:#2a5be8;color:#fff;font:600 15px "Be Vietnam Pro",system-ui,sans-serif;cursor:pointer}
 .err{color:#c62f2f;margin:12px 0 0}.hint{color:#6b7591;font-size:13px;margin:6px 0 0}`;
 
 export const FONT_LINK = `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">`;
 
 export const html = (title, body) =>
-  new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>${FONT_LINK}<style>${PAGE_CSS}</style><body>${body}</body></html>`, {
-    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY" },
-  });
+  new Response(
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
+      `<title>${esc(title)}</title>${FONT_LINK}<style>${PAGE_CSS}</style><body>${body}</body></html>`,
+    { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY" } }
+  );
 
 export const loginPage = (env, next, error = "", name = "") =>
   html(

@@ -153,7 +153,8 @@ export const UPSET_DEFAULT = `- Never ignore them, never argue, never be defensi
 - Keep it to 2-3 short sentences. Stay calm and warm even if they swear.`;
 // Cách bot trả lời trong lúc khách chờ team (đã chuyển người, chưa ai trong team trả lời)
 export const WAITING_DEFAULT = `Reply to what the customer's latest message actually says:
-- A greeting, thanks, "ok", an emoji or small talk: reply in a few natural words, the way a person would (greet back and ask how you can help, "You're welcome!", a short kind line for a sad or angry emoji). Do not mention their case or the team's reply time.
+- A greeting, thanks, "ok", an emoji or small talk: reply in a few natural words, the way a person would \
+(greet back and ask how you can help, "You're welcome!", a short kind line for a sad or angry emoji). Do not mention their case or the team's reply time.
 - A NEW question that the snippets or help center answer: answer it normally (with steps and link).
 - About their case (an update, when or whether someone will reply, upset about waiting): in 1-2 short sentences, say the team has their case and when the team is expected to reply.
 - More details for their issue (a screenshot, a link, what they tried): thank them in one short sentence and say the team will see it.
@@ -399,7 +400,18 @@ export const reviewMessage = (f, product) => String(f.reviewText || "").replaceA
 
 /* Luật review của Shopify (shopify.dev → Manage app reviews): xin bằng lời trung lập, không gợi review tốt, không kèm ưu đãi.
    → câu báo lỗi cho trang admin khi Save, hoặc "" nếu ổn. */
-const REVIEW_BANNED = /\b(?:5|five)[\s-]?stars?\b|\bpositive\b|\b(?:good|great|best|glowing)\s+reviews?\b|\bdiscount\b|\bcoupon\b|\brewards?\b|\bgift\b|\bbonus\b|\bin (?:return|exchange)\b|\bfree (?:month|trial|credit|plan|upgrade)\b|⭐|★/i;
+const REVIEW_BANNED = new RegExp(
+  [
+    String.raw`\b(?:5|five)[\s-]?stars?\b`,
+    String.raw`\bpositive\b`,
+    String.raw`\b(?:good|great|best|glowing)\s+reviews?\b`,
+    String.raw`\bdiscount\b|\bcoupon\b|\brewards?\b|\bgift\b|\bbonus\b`,
+    String.raw`\bin (?:return|exchange)\b`,
+    String.raw`\bfree (?:month|trial|credit|plan|upgrade)\b`,
+    "⭐|★",
+  ].join("|"),
+  "i"
+);
 export function reviewProblem(f) {
   const link = String(f.reviewLink || "").trim();
   if (link && !/^https:\/\/apps\.shopify\.com\/\S+$/i.test(link)) return "The review link must start with https://apps.shopify.com/ (open your app in the Shopify App Store and copy the address).";
