@@ -5,7 +5,7 @@ import { capHistory, oddShapes, onOperatorMessage, onVisitorMessage, pauseHours,
 import { apiAi, apiAnalytics, apiAnalyticsPeople, apiAnalyticsReset, apiLogUpdate, apiSettings, apiSnippets, apiState, apiTest } from "../src/admin/api.js";
 import { localNow, parseBusinessHours, parseDaysOff, teamAvailabilityNote, teamStatus, tzLabel } from "../src/time.js";
 import { statusPage } from "../src/admin/pages.js";
-import { normFollowup, reviewProblem, withConfig } from "../src/config.js";
+import { REVIEW_TEXT_MAX, normFollowup, reviewMessage, reviewProblem, withConfig } from "../src/config.js";
 import { effortLevel } from "../src/config.js";
 import { freshTimestamp, getMessages, merchantKey, verifySignature } from "../src/crisp.js";
 import { alreadyNudged, claimDue, processFollowups, scheduleFollowup, unscheduleFollowup } from "../src/followup.js";
@@ -1160,7 +1160,7 @@ test("review ask: off until there is a link; the link must be from the App Store
 });
 
 test("review ask: only after a chat that went well, once per merchant", async () => {
-  const e = await withConfig({ KB: fakeKV(), BOT_NAME: "Bot", CRISP_IDENTIFIER: "i", CRISP_KEY: "k" });
+  const e = await withConfig({ KB: fakeKV(), BOT_NAME: "Bot", PRODUCT_NAME: "Transtore", CRISP_IDENTIFIER: "i", CRISP_KEY: "k" });
   e.__fu = { ...e.__fu, review: true, reviewLink: "https://apps.shopify.com/transtore#modal-show=WriteReviewModal" };
   const month = localNow(e).month;
   const seed = async (stats, items) => {
@@ -1178,7 +1178,7 @@ test("review ask: only after a chat that went well, once per merchant", async ()
     const allOk = { botConv: { s1: "bot", s2: "bot", s3: "bot", s4: "bot", s5: "bot", s6: "bot" } };
     await seed(allOk, ["s1", "s2", "s3"].map(ok));
     const text = await reviewAsk(e, "w", "s1");
-    assert.ok(text.includes("https://apps.shopify.com/transtore#modal-show=WriteReviewModal") && !text.includes("{link}"));
+    assert.ok(text.includes("https://apps.shopify.com/transtore#modal-show=WriteReviewModal") && text.includes("Transtore") && !/[{}]/.test(text)); // {link} and {app} are filled in
     assert.equal(await reviewAsk(e, "w", "s1"), ""); // a second click in the same chat
     assert.equal(await reviewAsk(e, "w", "s2"), ""); // another chat of the same store
     assert.ok(await reviewAsk(e, "w", "s3")); // another store
@@ -1219,3 +1219,25 @@ test("review ask: the admin page can't save a review message that breaks Shopify
   await apiSettings(await withConfig({ KB }), { followup: { review: false, thanksText: "Thanks!" } }, "Linh");
 });
 const getJSONFromKV = async (KB, key) => JSON.parse((await KB.get(key)) || "null");
+
+test("review ask: the team's own long message works; {app} and {link} are filled in; unknown {…} is refused", () => {
+  const link = "https://apps.shopify.com/transtore-language-and-currency#modal-show=WriteReviewModal";
+  const long = `I'm really glad to hear everything looks good now. Thank you so much! 😊
+
+If you have a moment, I'd truly appreciate it if you could share your experience with {app} by leaving us a review: {link}
+
+I'd love to hear your thoughts about: the quality of our support, your experience using the app, or any features you like or suggestions for improvement.
+
+Your feedback means a lot to us and motivates our team to keep improving both our app and support service.
+
+Thank you again for choosing {app}!`;
+  assert.ok(long.length > 300 && long.length < REVIEW_TEXT_MAX);
+  const f = { ...normFollowup({}), review: true, reviewLink: link, reviewText: long };
+  assert.equal(reviewProblem(f), ""); // passes Shopify's wording rules
+  assert.equal(normFollowup(f).reviewText, long); // not cut, line breaks kept
+  assert.equal(normFollowup({ reviewText: "x".repeat(REVIEW_TEXT_MAX + 500) }).reviewText.length, REVIEW_TEXT_MAX);
+  const sent = reviewMessage(f, "Transtore");
+  assert.ok(sent.includes(`review: ${link}\n`) && sent.includes("choosing Transtore!") && !/[{}]/.test(sent));
+  assert.match(reviewProblem({ ...f, reviewText: "Thanks for choosing {tên app}! {link}" }), /Unknown \{tên app\}/);
+  assert.match(reviewProblem({ ...f, reviewText: "Thanks! {Link}" }), /Unknown \{Link\}/);
+});

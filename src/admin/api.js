@@ -3,7 +3,7 @@
 import { isAdmin, whoOf } from "./auth.js";
 import { aiReady, callAI, checkAI, generateReply, listModels, productLine } from "../ai.js";
 import { unscheduleFollowups } from "../followup.js";
-import { reviewProblem } from "../config.js";
+import { reviewMessage, reviewProblem } from "../config.js";
 import { handoffNote } from "../handoff.js";
 import { cleanCustomer, crisp, isTeamReply } from "../crisp.js";
 import { AI_PROVIDERS, FOLLOWUP_DEFAULT, GUIDANCE_CATS, MAX_CUSTOM_REASONS, MAX_DAYS_OFF, MAX_FIELDS, MAX_RULE_CHARS, MAX_TAGS, MAX_TEST_QUESTIONS, MODE_LABELS, PRIORITY_DEFAULT, PRIORITY_LEVELS, QUEUE, SETTINGS_FIELDS, SETTINGS_VERSION, TRIGGERS, UPSET_DEFAULT, URGENT_DEFAULT, UTC_OFFSETS, WAITING_DEFAULT, aiKey, aiModel, aiProvider, applySettings, cfg, currentMode, effortLevel, keyHint, normEscalation, normFollowup, normQuestions, upgradeSettings, withAiKey, withConfig } from "../config.js";
@@ -608,7 +608,7 @@ export async function apiTest(env, body) {
     r = { reply: env.__fu.fallbackText, action: "handoff", category: "other", knowledge_gap: false, urgent: false, priority: null, sources: [], failed: e?.message || String(e) };
   }
   const fu = env.__fu;
-  const feedback = r.action === "answer" && !body.handedOff && !r.urgent && !r.knowledge_gap && fu.feedback ? { text: fu.feedbackText, yes: fu.yesLabel, no: fu.noLabel, thanks: fu.thanksText, review: fu.review && !reviewProblem(fu) ? fu.reviewText.replaceAll("{link}", fu.reviewLink.trim()) : null } : null;
+  const feedback = r.action === "answer" && !body.handedOff && !r.urgent && !r.knowledge_gap && fu.feedback ? { text: fu.feedbackText, yes: fu.yesLabel, no: fu.noLabel, thanks: fu.thanksText, review: fu.review && !reviewProblem(fu) ? reviewMessage(fu, cfg(env, "PRODUCT_NAME")) : null } : null;
   // Đúng note team sẽ thấy trong Crisp khi bot vừa chuyển người (bot.js → handoffNote)
   const teamNote = r.action === "handoff" && !body.handedOff && env.__esc.note ? handoffNote(env, r, msgs.at(-1).content) : null;
   // ai: bên nào và model nào đã viết câu trả lời này (khung Test the bot ghi dưới câu trả lời)

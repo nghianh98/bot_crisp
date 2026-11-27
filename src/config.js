@@ -186,10 +186,11 @@ export const FOLLOWUP_DEFAULT = {
   close: true,
   closeHours: 24,
   autoResolve: false,
-  // Xin review (App Store) ngay trong câu cảm ơn khi khách bấm Helpful và cả chat sạch. Mỗi merchant một lần. Tắt cho tới khi có link.
+  // Xin review (App Store): khi khách bấm Helpful và cả chat sạch, tin này được gửi THAY câu cảm ơn (nên tự có lời cảm ơn). Mỗi merchant một lần. Tắt cho tới khi có link.
+  // {link} = link review, {app} = tên app (Settings → Product name)
   review: false,
   reviewLink: "",
-  reviewText: "If you have a minute, we'd value your honest feedback on our app: {link}\nNo worries if not now, just ignore this message.",
+  reviewText: "Great, glad I could help!\n\nIf you have a minute, we'd value your honest feedback on {app}: {link}\nNo worries if not now, just ignore this message.",
   // Câu gửi khách khi AI không trả lời được (AI lỗi hoặc quá chậm, kể cả sau khi thử lại)
   fallbackText: "Sorry, I couldn't answer that right now. Our team will get back to you as soon as possible.",
 };
@@ -352,6 +353,8 @@ export function normEscalation(x) {
   };
 }
 
+export const REVIEW_TEXT_MAX = 1500;
+
 export function normFollowup(x) {
   x = x && typeof x === "object" ? x : {};
   const d = FOLLOWUP_DEFAULT;
@@ -374,10 +377,13 @@ export function normFollowup(x) {
     autoResolve: b("autoResolve"),
     review: b("review"),
     reviewLink: clip(x.reviewLink ?? d.reviewLink, 300),
-    reviewText: clip(x.reviewText ?? d.reviewText, 300, true) || d.reviewText,
+    reviewText: clip(x.reviewText ?? d.reviewText, REVIEW_TEXT_MAX, true) || d.reviewText,
     fallbackText: t("fallbackText", 300),
   };
 }
+
+// Tin xin review gửi khách: {link} → link review, {app} → tên app
+export const reviewMessage = (f, product) => String(f.reviewText || "").replaceAll("{link}", String(f.reviewLink || "").trim()).replaceAll("{app}", product || "our app");
 
 /* Luật review của Shopify (shopify.dev → Manage app reviews): xin bằng lời trung lập, không gợi review tốt, không kèm ưu đãi.
    → câu báo lỗi cho trang admin khi Save, hoặc "" nếu ổn. */
@@ -385,7 +391,10 @@ const REVIEW_BANNED = /\b(?:5|five)[\s-]?stars?\b|\bpositive\b|\b(?:good|great|b
 export function reviewProblem(f) {
   const link = String(f.reviewLink || "").trim();
   if (link && !/^https:\/\/apps\.shopify\.com\/\S+$/i.test(link)) return "The review link must start with https://apps.shopify.com/ (open your app in the Shopify App Store and copy the address).";
-  const bad = REVIEW_BANNED.exec(f.reviewText || "");
+  const text = String(f.reviewText || "");
+  const odd = /\{[^{}]*\}/g;
+  for (const m of text.match(odd) || []) if (m !== "{link}" && m !== "{app}") return `Unknown ${m} in the review message. Use {link} for the link and {app} for the app name.`;
+  const bad = REVIEW_BANNED.exec(text);
   if (bad) return `Remove "${bad[0]}" from the review message. Shopify doesn't allow asking for positive reviews or offering anything in return.`;
   if (f.review) {
     if (!link) return "Add the review link first.";

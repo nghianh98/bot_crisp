@@ -23,7 +23,7 @@ function Flow({ F }) {
     <div className="flow" aria-label="What happens after the bot replies, in order">
       {step(true, "Step 1", "Bot replies", "with a link to the guide")}
       {step(F.feedback, "Right after", "Asks if it helped", `2 buttons: ${F.yesLabel} / ${F.noLabel}`)}
-      {step(F.review && F.reviewLink, "If it helped", "Asks for a review once", "in the thank-you message, only after a chat that went well")}
+      {step(F.review && F.reviewLink, "If it helped", "Asks for a review once", "instead of the thank-you, only after a chat that went well")}
       {step(F.nudge, `Quiet for ${F.nudgeMin} min`, "Nudges once", "only if the customer hasn't replied")}
       {step(F.close, `Quiet for ${hours(F.closeHours)}`, "Closes the chat", F.autoResolve ? "and resolves it in Crisp" : "logged as no reply from the customer")}
     </div>
@@ -114,7 +114,7 @@ export default function Followup() {
         <div className="form">
           <div className="fr">
             <div className="lb">
-              After a chat that went well<small>Added to the thank-you message when the customer clicks Helpful, the bot handled the whole chat (no handoff, no teammate, no angry customer, no Not helpful) and this customer was never asked before</small>
+              After a chat that went well<small>Sent instead of the thank-you message when the customer clicks Helpful, the bot handled the whole chat (no handoff, no teammate, no angry customer, no Not helpful) and this customer was never asked before</small>
             </div>
             <div>{flip("review", "Ask for a review")}</div>
           </div>
@@ -128,13 +128,13 @@ export default function Followup() {
             <label htmlFor="rt">
               Message
               <small>
-                Put {"{link}"} where the link goes. Shopify doesn't allow asking for positive reviews or offering anything in return, so keep it neutral.{" "}
+                Write the whole message, with your own thank-you. Put {"{link}"} where the review link goes and {"{app}"} for the app name. Shopify doesn't allow asking for positive reviews or offering anything in return, so keep it neutral.{" "}
                 <button type="button" className="lk" onClick={() => up({ reviewText: S.meta.defaults.reviewText })}>
                   Restore default
                 </button>
               </small>
             </label>
-            {txt("rt", "reviewText", 300, 3)}
+            {txt("rt", "reviewText", 1500, 12)}
           </div>
         </div>
       </section>
