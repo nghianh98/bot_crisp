@@ -121,11 +121,13 @@ export async function appendLog(env, entry) {
 
 /* Cả cuộc chat này ổn: bot tự lo (không chuyển người, không ai trong team phải vào) và trong các câu trả lời của chat không có
    câu nào khách bực / khẩn cấp, thiếu kiến thức, hay bị bấm "Not helpful". Dùng để quyết định có xin review không (bot.js → reviewAsk). */
-export async function chatIsClean(env, sessionId) {
+export async function chatIsClean(env, sessionId, { answered = false } = {}) {
   const { month } = localNow(env);
   const s = normMonth(await loadDoc(env, `stats:${month}`, {}));
   if (s.botConv[sessionId] !== "bot" || s.human[sessionId]) return false;
   const items = asLog(await loadDoc(env, `log:${month}`)).items.filter((x) => x.sid === sessionId);
+  // answered: còn phải có ít nhất một câu bot trả lời từ kiến thức (có nguồn), để khách chỉ chào rồi cảm ơn thì không tính
+  if (answered && !items.some((x) => x.act === "answer" && x.src?.length)) return false;
   return items.length > 0 && !items.some((x) => x.urg || x.gap || x.act === "handoff" || x.fb === "down");
 }
 

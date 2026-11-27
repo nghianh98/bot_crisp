@@ -23,7 +23,7 @@ function brain(req, world) {
   const asked = turns.some((t) => t.role === "assistant" && t.text.startsWith("ASK"));
   const handedOff = req.instructions.includes("ALREADY been handed off");
   const n = ++world.replies;
-  const base = { category: "other", knowledge_gap: false, urgent: false, priority: "P4", sources: [], questions: [] };
+  const base = { category: "other", knowledge_gap: false, urgent: false, priority: "P4", sources: [], questions: [], solved: false };
   const out = (kind, action, extra = {}) => ({ ...base, reply: `${kind} #${n}`, action, ...extra });
   if (last.includes("aifail")) return null; // AI hỏng cả hai lần
   if (handedOff) return out("WAIT", "answer");
@@ -33,11 +33,12 @@ function brain(req, world) {
   if (last.includes("unknown feature")) return out("HANDOFF", "handoff", { knowledge_gap: true });
   if (last.includes("bug:") || last.includes("details:")) return asked ? out("HANDOFF", "handoff", { priority: "P3" }) : out("ASK", "ask_info", { priority: "P3" });
   if (last.includes("doesn't work") || last.includes("still need help")) return out("CLARIFY?", "answer");
+  if (last.includes("it works")) return out("SMALLTALK", "answer", { solved: true }); // khách xác nhận đã xong
   if (last.includes("how do i")) return out("ANSWER", "answer", { sources: ["https://help/a1"] });
   return out("SMALLTALK", "answer"); // chào, cảm ơn, ok
 }
 
-async function makeWorld(settings = {}) {
+export async function makeWorld(settings = {}) {
   const KB = fakeKV({ "cfg:settings": JSON.stringify({ v: 3, mode: "always", botName: "Bot", ...settings }) });
   const base = { KB, CRISP_IDENTIFIER: "i", CRISP_KEY: "k", OPENAI_API_KEY: "sk", DEBOUNCE_MS: "0", AI_FIRST_MS: "500", AI_TOTAL_MS: "1000" };
   const w = { KB, sid: "s1", messages: [], segments: [], online: false, replies: 0, ai: new Map(), aiCalls: 0, hooks: [], onAI: null, t: Date.UTC(2026, 10, 23, 3, 0, 0), fp: 0 };
@@ -264,4 +265,58 @@ test("flow: the same 100 customers with the bot closing and resolving quiet chat
   assert.equal(failed.length, 0, failed.map((r) => `\n${r.name}: ${[...new Set(r.bad)].join("; ")}\n   ${r.script}`).join(""));
   // Khách im sau một câu trả lời: nhắc một lần, rồi bot tự Resolve
   assert.match(results.find((r) => r.name === "howto → silent").script, /PICKER · NUDGE · RESOLVED$/);
+});
+
+// Chạy một cuộc chat với Crisp giả và AI giả, trả về thế giới đó để kiểm
+async function chat(settings, run) {
+  const realFetch = globalThis.fetch;
+  const realNow = Date.now;
+  const w = await makeWorld(settings);
+  try {
+    globalThis.fetch = w.fetch;
+    Date.now = () => w.t;
+    await run(w);
+  } finally {
+    globalThis.fetch = realFetch;
+    Date.now = realNow;
+  }
+  return w;
+}
+
+test("review ask: a customer who types that it works is asked like one who taps Helpful, once, and only in a clean chat", async () => {
+  const on = { followup: { review: true, reviewLink: "https://apps.shopify.com/demo" } };
+  const asks = (w) => w.messages.filter((m) => typeof m.content === "string" && m.content.includes("apps.shopify.com/demo")).length;
+  const sent = (w, text) => w.messages.some((m) => m.from === "operator" && typeof m.content === "string" && m.content.startsWith(text));
+  const Q = "how do i add a language";
+
+  // Answered, then "thanks, it works!": the review message goes out instead of the AI's "you're welcome"
+  let w = await chat(on, async (w) => { await w.user(Q); await w.user("thanks, it works!"); });
+  assert.equal(asks(w), 1);
+  assert.equal(sent(w, "SMALLTALK"), false);
+  assert.equal(w.picker()?.clickedAt, undefined);
+  const month = [...w.KB.m.keys()].find((k) => k.startsWith("stats:"));
+  assert.equal(JSON.parse(w.KB.m.get(month)).out.s1, "confirmed");
+
+  // Saying it again, or tapping Helpful afterwards, does not ask a second time
+  w = await chat(on, async (w) => { await w.user(Q); await w.user("it works"); await w.user("really, it works"); await w.click("yes"); });
+  assert.equal(asks(w), 1);
+  assert.equal(sent(w, "SMALLTALK"), true);
+
+  // No real answer in the chat yet (a greeting, then "it works"): no ask
+  w = await chat(on, async (w) => { await w.user("hi"); await w.user("it works"); });
+  assert.equal(asks(w), 0);
+
+  // Not a clean chat: the customer tapped Not helpful earlier, the bot had no answer, or it was handed off
+  w = await chat(on, async (w) => { await w.user(Q); await w.click("no"); await w.user(Q); await w.user("ok now it works"); });
+  assert.equal(asks(w), 0);
+  w = await chat(on, async (w) => { await w.user("i want a refund"); await w.user("it works"); });
+  assert.equal(asks(w), 0);
+  // Someone on the team is in the chat: the bot stays silent
+  w = await chat(on, async (w) => { await w.user(Q); await w.operator("Hi"); await w.user("it works"); });
+  assert.equal(asks(w), 0);
+
+  // Review ask switched off: the AI's own reply is sent, and the chat still counts as confirmed
+  w = await chat({}, async (w) => { await w.user(Q); await w.user("it works"); });
+  assert.equal(asks(w), 0);
+  assert.equal(sent(w, "SMALLTALK"), true);
 });

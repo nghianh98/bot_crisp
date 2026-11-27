@@ -20,7 +20,7 @@ export const replySchema = (keys, { brief = false, gaps = false } = {}) => {
   const s = {
     type: "object",
     additionalProperties: false,
-    required: ["reply", "action", "category", "knowledge_gap", "urgent", "priority", "sources", "questions"],
+    required: ["reply", "action", "category", "knowledge_gap", "urgent", "priority", "sources", "questions", "solved"],
     properties: {
       reply: { type: "string", description: "Message to send to the customer" },
       action: { type: "string", enum: ["answer", "ask_info", "handoff"] },
@@ -29,6 +29,7 @@ export const replySchema = (keys, { brief = false, gaps = false } = {}) => {
       urgent: { type: "boolean", description: "true when the conversation is urgent, as defined in the instructions" },
       priority: { type: "string", enum: ["P1", "P2", "P3", "P4"], description: "How serious the customer's issue is (P1 critical … P4 low)" },
       sources: { type: "array", items: { type: "string" }, description: "ids of the snippets and urls of the articles used for this reply" },
+      solved: { type: "boolean", description: "true only when the customer's latest message just confirms their question is answered or their problem is fixed, or thanks you for the help, and asks nothing else" },
       questions: {
         type: "array",
         description: "Every separate question or request in the customer's latest messages, in the order they asked",
@@ -93,7 +94,8 @@ export function actionRules(env) {
     `- "priority": how serious the customer's issue is, judged from the whole conversation:
 ${Object.entries(PRIORITY_LEVELS).map(([k, name]) => `  ${name}: ${e.priority[k]}`).join("\n")}
   Raise it one level when the customer says it's urgent, has asked about the same issue before and is still waiting, or the problem is getting worse. When unsure between two levels, choose the higher one.${reasons.length ? " A P1 issue always needs a human: hand off right away (you may ask for a missing detail in the same message)." : ""}`,
-    '- "sources": the id of every snippet and the url of every article you used for this reply (empty list if none).'
+    '- "sources": the id of every snippet and the url of every article you used for this reply (empty list if none).',
+    '- "solved": true only when the customer\'s latest message just confirms that their question is answered or their problem is fixed ("it works now", "got it"), or thanks you for the help you gave, and asks nothing else. false in every other case: a new question, more details, still not working, a bare "ok", a greeting, or thanks that sounds frustrated or sarcastic.'
   );
   if (briefOn(env)) lines.push(briefRule(env));
   return lines.join("\n");
@@ -418,6 +420,7 @@ export async function generateReply(env, history, { handedOff = false, customer 
   if (!["P1", "P2", "P3", "P4"].includes(r.priority)) r.priority = "P3";
   r.sources = Array.isArray(r.sources) ? r.sources.filter((x) => typeof x === "string").slice(0, 6) : [];
   r.questions = normQuestions(r.questions, tagKeys(env));
+  r.solved = r.solved === true;
   if (session && knowledge.info?.ids?.length && env.KB) {
     // Lần sau trong cuộc chat này đưa lại đúng các bài này (không ghi được thì chỉ mất cache, không ảnh hưởng câu trả lời)
     await env.KB.put(stickyKey(session), JSON.stringify({ ids: knowledge.info.ids, at: Date.now() }), { expirationTtl: 3600 }).catch((e) => console.warn("[kb] Không lưu được các bài của cuộc chat:", e?.message || e));

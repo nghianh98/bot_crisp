@@ -100,11 +100,11 @@ const REVIEW_ASKED_MAX = 3000;
 /* Khách vừa bấm Helpful. Team đã bật xin review, cả chat sạch (chatIsClean) và merchant này chưa bị xin lần nào →
    tin xin review (nội dung team viết, {link} và {app} đã thay) để gửi thay câu cảm ơn. Nếu không → "".
    Lỗi gì cũng trả "": câu cảm ơn vẫn phải được gửi. Giữ chỗ (khóa merchant) trước khi gửi nên hai lần bấm không xin hai lần. */
-export async function reviewAsk(env, websiteId, sessionId) {
+export async function reviewAsk(env, websiteId, sessionId, { answered = false } = {}) {
   const f = env.__fu;
   if (!f?.review || reviewProblem(f)) return "";
   try {
-    if (!(await chatIsClean(env, sessionId))) return "";
+    if (!(await chatIsClean(env, sessionId, { answered }))) return "";
     const key = (await getMerchantKey(env, websiteId, sessionId)) || sessionId;
     const claimed = await updateDoc(env, REVIEW_ASKED, (cur) => {
       const m = cur && typeof cur === "object" ? { ...cur } : {};
@@ -202,6 +202,13 @@ export async function respond(env, websiteId, sessionId, { fingerprint, feedback
   if ((await getState(env, sessionId)) === "human") return;
   const segNow = await getSegments(env, websiteId, sessionId);
 
+  // Khách vừa gõ là đã xong / cảm ơn (AI báo solved), không hỏi gì thêm: coi như khách bấm Helpful. Chat sạch và bot đã trả lời
+  // thật ít nhất một câu thì gửi tin xin review THAY câu "You're welcome" của AI (tin đó tự có lời cảm ơn). Mỗi merchant một lần.
+  const solved = r.solved === true && r.action === "answer" && !handedOff && !r.urgent && !r.knowledge_gap && !feedbackNo && !r.failed;
+  if (solved) {
+    const ask = await reviewAsk(env, websiteId, sessionId, { answered: true });
+    if (ask) r.reply = ask;
+  }
   if (r.reply) await sendMessage(env, websiteId, sessionId, r.reply);
   // Câu trả lời lấy từ kiến thức (có nguồn) mới là câu để hỏi "có giúp được không" và nhắc "làm được chưa".
   // Câu chào, câu cảm ơn lại, câu hỏi lại cho rõ thì không: hỏi "Did that answer your question?" sau "Hi, how can I help?" là vô nghĩa.
@@ -243,6 +250,7 @@ export async function respond(env, websiteId, sessionId, { fingerprint, feedback
     if (countHandoff) b.handoffs++;
     if (newGap) b.gaps++;
     if (r.urgent) b.urgent++;
+    if (solved && s.fb[sessionId] !== "down") s.out[sessionId] = "confirmed"; // khách tự nói đã xong: tính như khách bấm Helpful
     const first = !s.botConv[sessionId];
     s.botConv[sessionId] ||= "bot";
     if (r.action === "handoff" || handedOff) s.botConv[sessionId] = "handoff";
