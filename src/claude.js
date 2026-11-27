@@ -12,6 +12,7 @@
    - Bộ lọc an toàn của model có thể từ chối một yêu cầu (stop_reason "refusal"). Với các model có model dự phòng phía máy chủ,
      gửi fallbacks "default" để API tự chạy lại trên model dự phòng; vẫn bị từ chối thì báo lỗi (bot chuyển khách cho team). */
 import { cfg, effortLevel } from "./config.js";
+import { recordUsage } from "./usage.js";
 import { UserError, aiError, isTimeout } from "./util.js";
 
 export const CLAUDE_API_VERSION = "2026-10-21";
@@ -106,6 +107,7 @@ export async function callClaude(env, req) {
     } else break;
     ({ res, data } = await send());
   }
+  if (res.ok) await recordUsage(env, "anthropic", data.model || body.model, data.usage); // lần gọi này đã tốn token, kể cả khi câu trả lời bị từ chối hay cụt
   if (!res.ok) throw aiError(`Claude ${res.status}: ${claudeHint(data?.error?.message) || "unknown error"}`, res.status >= 500 || res.status === 429 || res.status === 408);
   // Bộ lọc an toàn từ chối (kể cả sau khi chạy lại trên model dự phòng): không thử lại, bot chuyển khách cho team
   if (data.stop_reason === "refusal") throw aiError(`Claude declined to answer${data.stop_details?.category ? ` (safety filter: ${data.stop_details.category})` : ""}`, false);

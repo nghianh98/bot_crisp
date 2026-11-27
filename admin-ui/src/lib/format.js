@@ -5,6 +5,14 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 export const n = (v) => nf.format(v || 0);
+// Token: 1,234 → "1.2k", 3,456,789 → "3.46M"
+export const tok = (v) => {
+  const x = Number(v) || 0;
+  if (x >= 1e6) return `${(x / 1e6).toFixed(x >= 1e7 ? 1 : 2)}M`;
+  if (x >= 1e4) return `${(x / 1e3).toFixed(0)}k`;
+  if (x >= 1e3) return `${(x / 1e3).toFixed(1)}k`;
+  return String(Math.round(x));
+};
 export const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "–");
 export const pad = (x) => String(x).padStart(2, "0");
 export const fmtDay = (t) => {

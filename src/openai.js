@@ -1,6 +1,7 @@
 // @ts-nocheck  (JavaScript thuần: tắt phần kiểm tra kiểu TypeScript của trình sửa code Cloudflare)
 // Gọi OpenAI (Responses API). Một trong hai nhà cung cấp AI của bot, chọn trên /admin → Settings → AI: xem ai.js → callAI.
 import { cfg, effortLevel } from "./config.js";
+import { recordUsage } from "./usage.js";
 import { UserError, aiError, isTimeout } from "./util.js";
 
 // Mức nghĩ cài trong Settings → giá trị gửi cho OpenAI ("off" = không nghĩ)
@@ -41,6 +42,7 @@ export async function callOpenAI(env, { instructions, input, schemaName, schema,
     const { reasoning, ...rest } = body;
     ({ res, data } = await send(rest));
   }
+  if (res.ok) await recordUsage(env, "openai", data.model || body.model, data.usage); // lần gọi này đã tốn token, kể cả khi câu trả lời cụt
   if (!res.ok) throw aiError(`OpenAI ${res.status}: ${data?.error?.message || "unknown error"}`, res.status >= 500 || res.status === 429 || res.status === 408);
   const text =
     (typeof data.output_text === "string" && data.output_text) ||

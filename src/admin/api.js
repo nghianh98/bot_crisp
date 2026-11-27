@@ -1,6 +1,7 @@
 // @ts-nocheck  (JavaScript thuần: tắt phần kiểm tra kiểu TypeScript của trình sửa code Cloudflare)
 // API của trang quản trị (/api/*): trang /admin gọi vào đây để đọc và lưu dữ liệu.
 import { isAdmin, whoOf } from "./auth.js";
+import { loadUsage } from "../usage.js";
 import { aiReady, callAI, checkAI, generateReply, listModels, productLine } from "../ai.js";
 import { unscheduleFollowups } from "../followup.js";
 import { reviewMessage, reviewProblem } from "../config.js";
@@ -10,7 +11,7 @@ import { AI_PROVIDERS, FOLLOWUP_DEFAULT, GUIDANCE_CATS, MAX_CUSTOM_REASONS, MAX_
 import { exportQuestions } from "../questions.js";
 import { SYNC, SYNC_DAYS, autoSyncOf, helpOrigin, newSyncJob, normWebUrl, pageKey, rebuildKnowledge, rescheduleSync, selectorError, stepSync, storePage } from "../knowledge.js";
 import { asLog, forgetReplies, knownWebsite, logChange, normMonth, readLog } from "../stats.js";
-import { deleteDoc, loadDoc, updateDoc } from "../store.js";
+import { loadDoc, updateDoc } from "../store.js";
 import { cleanTag, normTags, tagSlug } from "../tags.js";
 import { DEFAULT_RULES, MAX_EXAMPLES, MAX_RULES_CHARS, MAX_STYLE_CHARS, STYLE_KEY, cleanExample, cleanRules, getStyle, normStyle } from "../style.js";
 import { localNow, teamStatus } from "../time.js";
@@ -43,7 +44,7 @@ export async function api(env, request, url) {
       case "POST /api/ai":
       case "POST /api/openai": return json(await apiAi(env, body, who)); // tên cũ, tab admin mở từ trước còn gọi
       case "GET /api/analytics": return json(await apiAnalytics(env, monthParam(env, url)));
-      case "POST /api/analytics": return json(body.op === "people" ? await apiAnalyticsPeople(env, body) : await apiAnalyticsReset(env, body, who));
+      case "POST /api/analytics": return json(await apiAnalyticsPeople(env, body));
       case "GET /api/log": return json({ month: monthParam(env, url), items: (await readLog(env, monthParam(env, url))).items });
       case "POST /api/log": return json(await apiLogUpdate(env, body, who));
       case "POST /api/suggest": return json(await apiSuggest(env, body));
@@ -662,6 +663,7 @@ export async function apiAnalytics(env, month) {
     feedback: { up: fbVals.filter((x) => x === "up").length, down: fbVals.filter((x) => x === "down").length },
     bot: s.bot, days, classified: Object.keys(s.cls).length,
     topics: Object.values(topics).sort((a, b) => b.conv - a.conv),
+    usage: await loadUsage(env, month), // AI đã dùng trong tháng (usage.js)
   };
 }
 
@@ -716,16 +718,6 @@ export async function apiAnalyticsPeople(env, body) {
   }
   const a = await apiAnalytics(env, body.month);
   return { ...a, more: a.peoplePending && !failed };
-}
-
-/* Trang Performance → Reset numbers: đưa mọi số liệu của một tháng về 0 (vd sau giai đoạn chạy thử).
-   Chỉ xoá số liệu (stats:YYYY-MM): câu trả lời ở Conversations và Suggestions giữ nguyên. Không hoàn tác được. */
-export async function apiAnalyticsReset(env, body, who) {
-  if (body.op !== "reset") bad("Unknown action");
-  if (!/^\d{4}-\d{2}$/.test(body.month || "")) bad("Choose a month");
-  await deleteDoc(env, `stats:${body.month}`);
-  await logChange(env, who, `Reset the Performance numbers of ${body.month}`);
-  return apiAnalytics(env, body.month);
 }
 
 export async function apiLogUpdate(env, body, who = "") {

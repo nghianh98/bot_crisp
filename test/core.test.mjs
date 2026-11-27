@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { capHistory, oddShapes, onOperatorMessage, onVisitorMessage, pauseHours, resolvedSinceLastReply, respond, reviewAsk, shouldAnswer, teamNotes, toHistory } from "../src/bot.js";
-import { apiAi, apiAnalytics, apiAnalyticsPeople, apiAnalyticsReset, apiLogUpdate, apiSettings, apiSnippets, apiState, apiTest } from "../src/admin/api.js";
+import { apiAi, apiAnalytics, apiAnalyticsPeople, apiLogUpdate, apiSettings, apiSnippets, apiState, apiTest } from "../src/admin/api.js";
 import { localNow, parseBusinessHours, parseDaysOff, teamAvailabilityNote, teamStatus, tzLabel } from "../src/time.js";
 import { statusPage } from "../src/admin/pages.js";
 import { REVIEW_TEXT_MAX, normFollowup, reviewMessage, reviewProblem, withConfig } from "../src/config.js";
@@ -14,6 +14,8 @@ import { loadDoc, updateDoc } from "../src/store.js";
 import { buildIndex, loadKnowledge, rank, select, splitArticles } from "../src/retrieval.js";
 import { callAI, generateReply, noImagesNote, normQuestions, notesBlock, replySchema } from "../src/ai.js";
 import { callClaude, claudeRequest, listClaudeModels } from "../src/claude.js";
+import { callOpenAI } from "../src/openai.js";
+import { loadUsage, tokensOf } from "../src/usage.js";
 import { UserError } from "../src/util.js";
 import { BUDGET, contactRows, emailBody, exportQuestions, hideCodes, isSkipped, skipList } from "../src/questions.js";
 import { csvCell, questionsCsv } from "../admin-ui/src/lib/questions.js";
@@ -456,21 +458,6 @@ test("apiState: questions from the old report are not listed as bot replies on O
   assert.deepEqual([s.recent, s.lastReply, s.pending], [[], null, 1]);
   s = await run([old("g1", 1), { id: "r1", t: 5, sid: "s", q: "hi", a: "hello", act: "answer", gap: false }, old("g2", 9)]);
   assert.deepEqual([s.recent.map((x) => x.id), s.lastReply], [["r1"], 5]);
-});
-
-test("apiAnalyticsReset: a month's numbers go back to zero, replies stay", async () => {
-  const stats = { conv: { a: "20", b: "21" }, botConv: { a: "bot" }, fb: { a: "up" }, out: { a: "confirmed" }, cat: { a: "how-to" }, bot: { answers: 62, askInfo: 4, handoffs: 5, gaps: 22, urgent: 0, nudges: 3 }, days: { 20: { answers: 60, handoffs: 5, involved: 1 } } };
-  const log = JSON.stringify({ items: [{ id: "r1", t: 1, sid: "a", q: "hi", a: "hello", act: "answer" }] });
-  const KB = fakeKV({ "stats:2026-11": JSON.stringify(stats), "stats:2026-10": JSON.stringify(stats), "log:2026-11": log });
-  assert.equal((await apiAnalytics({ KB }, "2026-11")).customers, 2);
-  const a = await apiAnalyticsReset({ KB }, { op: "reset", month: "2026-11" }, "Linh");
-  assert.deepEqual([a.month, a.customers, a.involved, a.resolved, a.feedback, a.bot, a.topics, a.days.some((d) => d.answers || d.customers)], ["2026-11", 0, 0, 0, { up: 0, down: 0 }, { answers: 0, askInfo: 0, handoffs: 0, gaps: 0, urgent: 0, nudges: 0 }, [], false]);
-  assert.equal(KB.m.has("stats:2026-11"), false);
-  assert.equal(KB.m.get("log:2026-11"), log); // Conversations keeps its replies
-  assert.equal((await apiAnalytics({ KB }, "2026-10")).customers, 2); // other months are untouched
-  assert.equal(JSON.parse(KB.m.get("cfg:changelog")).at(-1).what, "Reset the Performance numbers of 2026-11");
-  await assert.rejects(apiAnalyticsReset({ KB }, { op: "reset", month: "November" }, "Linh"), /Choose a month/);
-  await assert.rejects(apiAnalyticsReset({ KB }, { month: "2026-11" }, "Linh"), /Unknown action/);
 });
 
 test("apiLogUpdate remove: a deleted conversation's waiting nudge is cancelled, other chats keep theirs", async () => {
@@ -1240,4 +1227,49 @@ Thank you again for choosing {app}!`;
   assert.ok(sent.includes(`review: ${link}\n`) && sent.includes("choosing Transtore!") && !/[{}]/.test(sent));
   assert.match(reviewProblem({ ...f, reviewText: "Thanks for choosing {tên app}! {link}" }), /Unknown \{tên app\}/);
   assert.match(reviewProblem({ ...f, reviewText: "Thanks! {Link}" }), /Unknown \{Link\}/);
+});
+
+test("AI usage: tokens are counted per call from what Claude and OpenAI report, failed calls are not", async () => {
+  // Claude's input_tokens leaves out the cached part; OpenAI's already includes it
+  assert.deepEqual(tokensOf("anthropic", { input_tokens: 100, cache_read_input_tokens: 900, cache_creation_input_tokens: 50, output_tokens: 70 }), { i: 1050, c: 900, o: 70 });
+  assert.deepEqual(tokensOf("openai", { input_tokens: 1000, input_tokens_details: { cached_tokens: 800 }, output_tokens: 60, output_tokens_details: { reasoning_tokens: 40 } }), { i: 1000, c: 800, o: 60 });
+  assert.deepEqual(tokensOf("openai", undefined), { i: 0, c: 0, o: 0 });
+  assert.deepEqual(tokensOf("anthropic", { input_tokens: "x", output_tokens: -5 }), { i: 0, c: 0, o: 0 });
+
+  const KB = fakeKV();
+  const e = await withConfig({ KB, OPENAI_API_KEY: "sk", ANTHROPIC_API_KEY: "ak" });
+  const answer = JSON.stringify({ reply: "hi" });
+  const replies = [
+    ["/v1/responses", 200, { status: "completed", model: "gpt-x", output_text: answer, usage: { input_tokens: 1000, input_tokens_details: { cached_tokens: 400 }, output_tokens: 60 } }],
+    ["/v1/responses", 200, { status: "incomplete", model: "gpt-x", output_text: "", usage: { input_tokens: 500, output_tokens: 4000 } }], // ran out of output: still cost tokens
+    ["/v1/responses", 500, { error: { message: "boom" } }], // failed: nothing to count
+    ["/v1/messages", 200, { stop_reason: "end_turn", model: "claude-y", content: [{ type: "text", text: answer }], usage: { input_tokens: 10, cache_read_input_tokens: 90, output_tokens: 20 } }],
+  ];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const [path, status, body] = replies.shift();
+    assert.ok(String(url).includes(path));
+    return new Response(JSON.stringify(body), { status });
+  };
+  const ask = { instructions: "i", input: [{ role: "user", content: "q" }], schemaName: "r", schema: { type: "object" }, timeoutMs: 5000 };
+  try {
+    await callOpenAI(e, ask);
+    await assert.rejects(callOpenAI(e, ask), /output limit/);
+    await assert.rejects(callOpenAI(e, ask), /500/);
+    await callClaude(e, ask);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  const { month } = localNow(e);
+  const u = await loadUsage(e, month);
+  assert.equal(u.calls, 3);
+  assert.equal(u.input, 1000 + 500 + 100);
+  assert.equal(u.cached, 400 + 90);
+  assert.equal(u.output, 60 + 4000 + 20);
+  assert.deepEqual(u.models.map((x) => [x.provider, x.model, x.calls]), [["OpenAI", "gpt-x", 2], ["Claude", "claude-y", 1]]);
+  assert.equal(u.days.length, 1);
+  assert.ok(u.since > 0);
+  // The Performance page gets it
+  assert.equal((await apiAnalytics(e, month)).usage.calls, 3);
+  assert.equal((await loadUsage({ ...e, KB: fakeKV() }, month)).calls, 0); // a month with nothing counted
 });

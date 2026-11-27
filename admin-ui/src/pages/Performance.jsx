@@ -1,11 +1,9 @@
 // Performance: automation, involvement, resolution and satisfaction rates; funnel; customers per day; topics.
 import { DailyChart, Fig, Funnel, MonthNav } from "../components/common.jsx";
-import { Header, act, confirmBox } from "../components/ui.jsx";
-import { api } from "../lib/api.js";
-import { monthLabel, n, pct } from "../lib/format.js";
+import { Header } from "../components/ui.jsx";
+import { fmtDay, monthLabel, n, pct, tok } from "../lib/format.js";
 import { useAnalytics } from "../lib/hooks.js";
-import { set, shownMonth, tagFull, tagLabel, useStore } from "../lib/store.js";
-import { toast } from "../lib/toast.js";
+import { shownMonth, tagFull, tagLabel, useStore } from "../lib/store.js";
 
 export default function Performance() {
   const s = useStore();
@@ -40,6 +38,7 @@ export default function Performance() {
   const maxWho = Math.max(1, ...who.map((o) => o[1]));
   const maxOut = Math.max(1, ...outcomes.map((o) => o[1]));
   const bot = a.bot;
+  const u = a.usage;
   const days = a.days.filter((d) => d.customers || d.involved);
   const did = [
     ["Answers sent", bot.answers],
@@ -49,19 +48,6 @@ export default function Performance() {
     ["Questions without knowledge", bot.gaps],
     ["Nudges sent to quiet customers", bot.nudges],
   ];
-  // Nothing counted this month: there is nothing to reset
-  const blank = !a.customers && !a.involved && !a.classified && !fbTotal && did.every(([, v]) => !v);
-  const reset = async () => {
-    const ok = await confirmBox(
-      `Reset the numbers of ${monthLabel(m)}?`,
-      `Every number on this page goes back to zero for ${monthLabel(m)}: customers, conversations with the bot, outcomes, ratings, topics and the bot's counts. This can't be undone. Replies on Conversations and Suggestions are kept.`,
-      "Reset numbers"
-    );
-    if (!ok) return;
-    const fresh = await api("/api/analytics", { op: "reset", month: m });
-    set((cur) => ({ an: { ...cur.an, [m]: fresh } }));
-    toast(`Numbers of ${monthLabel(m)} reset`);
-  };
   return (
     <>
       {head}
@@ -238,21 +224,47 @@ export default function Performance() {
       </section>
 
       <section className="sec">
-        <h2>Start over</h2>
-        <div className="form">
-          <div className="fr">
-            <div className="lb">
-              Numbers of {monthLabel(m)}
-              <small>Set every number on this page back to zero, for example after a test period. Replies on Conversations and Suggestions stay: delete those on the Conversations page.</small>
+        <h2>AI usage</h2>
+        {u && u.calls ? (
+          <>
+            <div className="figs">
+              <Fig value={n(u.calls)} label="AI calls" sub={`About ${tok((u.input + u.output) / u.calls)} tokens per call`} />
+              <Fig value={tok(u.input)} label="Input tokens" sub={u.cached ? `${pct(u.cached, u.input)} of them were read from the AI's cache` : "What the bot sent to the AI"} />
+              <Fig value={tok(u.output)} label="Output tokens" sub="The AI's answers, including its thinking" />
             </div>
-            <div>
-              <button type="button" className="btn danger" id="resetNumbers" disabled={blank} onClick={act(reset)}>
-                Reset numbers
-              </button>
-              {blank ? <p className="meta">Nothing has been counted in {monthLabel(m)}.</p> : null}
-            </div>
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>AI</th>
+                  <th className="num">Calls</th>
+                  <th className="num">Input</th>
+                  <th className="num">Output</th>
+                </tr>
+              </thead>
+              <tbody>
+                {u.models.map((x) => (
+                  <tr key={`${x.provider}:${x.model}`}>
+                    <td>
+                      <b>{x.provider}</b>
+                      <div className="meta">{x.model}</div>
+                    </td>
+                    <td className="num">{n(x.calls)}</td>
+                    <td className="num">{tok(x.input)}</td>
+                    <td className="num">{tok(x.output)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="note">
+              The bot counts these from what Claude and OpenAI report back, so you can compare them with the Usage page of your provider. It includes Test the bot and syncing the help center, and isn't a bill.
+              {u.since ? ` The first call was counted on ${fmtDay(u.since)}.` : ""}
+            </p>
+          </>
+        ) : (
+          <div className="rows">
+            <div className="empty">No AI calls have been counted in {monthLabel(m)} yet. The bot counts them from the moment this was added.</div>
           </div>
-        </div>
+        )}
       </section>
     </>
   );
