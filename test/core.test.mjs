@@ -1,7 +1,7 @@
 // Test các hàm lõi (chạy: npm test). `npm run build` chạy test trước, nên test lỗi thì không deploy được.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { capHistory, onOperatorMessage, onVisitorMessage, pauseHours, resolvedSinceLastReply, respond, shouldAnswer, teamNotes, toHistory } from "../src/bot.js";
+import { capHistory, oddShapes, onOperatorMessage, onVisitorMessage, pauseHours, resolvedSinceLastReply, respond, shouldAnswer, teamNotes, toHistory } from "../src/bot.js";
 import { apiAi, apiAnalytics, apiAnalyticsPeople, apiAnalyticsReset, apiLogUpdate, apiSettings, apiSnippets, apiState, apiTest } from "../src/admin/api.js";
 import { localNow, parseBusinessHours, parseDaysOff, teamAvailabilityNote, teamStatus, tzLabel } from "../src/time.js";
 import { statusPage } from "../src/admin/pages.js";
@@ -1095,4 +1095,48 @@ test("images: with no image in the chat the AI is told whether it can view image
   const off = noImagesNote({ BOT_NAME: "Bot", CUSTOMER_IMAGES: "off" });
   assert.match(off, /You cannot view images/);
   assert.doesNotMatch(off, /You can view images/);
+});
+
+test("toHistory reads every way Crisp can send an image with a message", () => {
+  const user = (extra, t) => ({ from: "user", timestamp: t, fingerprint: t, ...extra });
+  // 1. text typed together with an attached image: the message carries an attachments list
+  let h = toHistory([user({ type: "text", content: "what is wrong?", attachments: [{ name: "image.png", url: "https://storage.crisp.chat/a/image.png", type: "image/png" }] }, 1)], 20);
+  assert.equal(h[0].content, "what is wrong?\n[sent a file: image.png]");
+  assert.deepEqual(h[0].images, ["https://storage.crisp.chat/a/image.png"]);
+  // 2. attachments wrapped as { content: {...} }, or inside content
+  h = toHistory([user({ type: "text", content: "see", attachments: [{ content: { name: "s.jpg", url: "https://x/s.jpg", type: "image/jpeg" } }] }, 1)], 20);
+  assert.deepEqual(h[0].images, ["https://x/s.jpg"]);
+  h = toHistory([user({ type: "text", content: { text: "see", attachments: [{ name: "s.webp", url: "https://x/s.webp", type: "image/webp" }] } }, 1)], 20);
+  assert.equal(h[0].content, "see\n[sent a file: s.webp]");
+  assert.deepEqual(h[0].images, ["https://x/s.webp"]);
+  // 3. markdown image in the text: only on Crisp's own host
+  h = toHistory([user({ type: "text", content: "look ![shot.png](https://storage.crisp.chat/u/shot.png)" }, 1)], 20);
+  assert.equal(h[0].content, "look [sent a file: shot.png]");
+  assert.deepEqual(h[0].images, ["https://storage.crisp.chat/u/shot.png"]);
+  h = toHistory([user({ type: "text", content: "look ![x](https://evil.example/x.png)" }, 1)], 20);
+  assert.equal(h[0].content, "look ![x](https://evil.example/x.png)");
+  assert.equal(h[0].images, undefined);
+  // 4. a "file" message with no type: the file name or link says it is an image; a pdf is not
+  h = toHistory([user({ type: "file", content: { name: "Screenshot.PNG", url: "https://x/y" } }, 1)], 20);
+  assert.deepEqual(h[0].images, ["https://x/y"]);
+  h = toHistory([user({ type: "file", content: { name: "invoice.pdf", url: "https://x/invoice.pdf", type: "application/pdf" } }, 1)], 20);
+  assert.equal(h[0].content, "[sent a file: invoice.pdf]");
+  assert.equal(h[0].images, undefined);
+  // an image sent by the team is never shown to the AI as the customer's
+  h = toHistory([msg("user", "hi", 1), { from: "operator", type: "file", content: { name: "g.png", url: "https://x/g.png", type: "image/png" }, timestamp: 2 }, msg("user", "ok", 3)], 20);
+  assert.ok(h.every((x) => !x.images));
+});
+
+test("oddShapes reports message shapes the bot does not fully read, without any link or text", () => {
+  const ms = [
+    { from: "user", type: "text", content: "hi", timestamp: 1 },
+    { from: "user", type: "text", content: "x", attachments: [{ url: "https://secret.example/a.png" }], timestamp: 2 },
+    { from: "user", type: "sticker", content: { url: "https://secret.example/s" }, timestamp: 3 },
+    { from: "operator", type: "weird", timestamp: 4 },
+  ];
+  const odd = oddShapes(ms);
+  assert.equal(odd.length, 2);
+  assert.deepEqual(odd[0].keys, ["attachments", "content", "from", "timestamp", "type"]);
+  assert.equal(odd[1].type, "sticker");
+  assert.ok(!JSON.stringify(odd).includes("secret.example"));
 });

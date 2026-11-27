@@ -140,6 +140,8 @@ export async function respond(env, websiteId, sessionId, { fingerprint, feedback
   let history = capHistory(toHistory(messages, limit, feedbackNo), Number(cfg(env, "HISTORY_CHARS")));
   if (feedbackNo && history.at(-1)?.role !== "user") history = [...history, { role: "user", content: env.__fu.noLabel }];
   if (!history.length) return;
+  const odd = oddShapes(messages);
+  if (odd.length) console.log(`[bot] ${sessionId}: tin khách có dạng lạ, ghi lại để kiểm tra: ${JSON.stringify(odd)}`);
 
   // Bật "đang soạn" + đọc thông tin khách app đã gửi vào Crisp (store domain, plan…) để bot không hỏi lại
   // gaps: các câu thiếu kiến thức của hội thoại này đang chờ team ở Suggestions, để AI biết tin mới là vấn đề cũ hay vấn đề khác
@@ -317,8 +319,53 @@ export function capHistory(history, maxChars) {
   return h;
 }
 
-// File khách gửi có phải ảnh AI đọc được không (Crisp: content = { name, url, type })
-export const isImageFile = (c) => /^image\/(png|jpe?g|webp|gif)$/i.test(c?.type || "") && /^https:\/\//.test(c?.url || "");
+// File khách gửi có phải ảnh AI đọc được không. Crisp ghi file là { name, url, type }; có khi thiếu type thì nhìn đuôi tên file / link.
+const IMG_TYPE = /^image\/(png|jpe?g|webp|gif)$/i;
+const IMG_NAME = /\.(png|jpe?g|webp|gif)$/i;
+export const isImageFile = (c) => {
+  const url = c?.url;
+  if (typeof url !== "string" || !/^https:\/\//.test(url)) return false;
+  if (c.type) return IMG_TYPE.test(c.type);
+  return IMG_NAME.test(String(c.name || "").trim()) || IMG_NAME.test(url.split(/[?#]/)[0]);
+};
+
+/* Mọi file kèm theo một tin của Crisp (chưa tính ảnh dán trong chữ). Có 3 dạng:
+   - tin "file" / "animation": content = { name, url, type }
+   - tin chữ kèm ảnh (khách gõ chữ và đính ảnh cùng lúc): danh sách `attachments` của tin, hoặc content.attachments
+   Mỗi phần tử có thể là { name, url, type } hoặc bọc trong { content: {...} }. */
+export function filesOf(msg) {
+  const out = [];
+  const add = (f) => {
+    const c = f?.content && typeof f.content === "object" ? f.content : f;
+    if (c && typeof c === "object" && typeof c.url === "string") out.push({ name: String(c.name || c.filename || ""), url: c.url, type: String(c.type || c.mime_type || "") });
+  };
+  if (msg.type === "file" || msg.type === "animation") add(msg.content);
+  const c = msg.content;
+  for (const list of [msg.attachments, c && typeof c === "object" ? c.attachments : null]) if (Array.isArray(list)) list.forEach(add);
+  return out;
+}
+
+// Ảnh dán trong chữ dạng markdown ![tên](link): chỉ nhận ảnh nằm trên máy chủ của Crisp (không để AI mở link lạ khách tự dán)
+const MD_IMAGE = /!\[([^\]]*)\]\((https:\/\/[^)\s]+)\)/g;
+const CRISP_HOST = /^https:\/\/(?:[\w-]+\.)*crisp\.chat\//i;
+const sentFile = (name) => `[sent a file: ${name || "file"}]`;
+
+// Chữ của một tin (Crisp: chuỗi; phòng khi là object { text })
+const textOf = (msg) => (typeof msg.content === "string" ? msg.content : msg.content && typeof msg.content === "object" ? String(msg.content.text || msg.content.message || "") : "");
+
+/* Dạng của các tin khách gửi gần đây mà bot không hiểu hết (loại tin lạ, hoặc có danh sách file/ảnh riêng): chỉ tên trường và loại,
+   không có link hay nội dung. respond() ghi nó vào log của worker, để lần sau ảnh không tới được bot thì biết ngay Crisp gửi dạng nào. */
+export function oddShapes(messages, last = 8) {
+  const KNOWN = ["text", "file", "picker", "note", "event"];
+  const FILEISH = ["attachments", "files", "images", "image", "media"];
+  const kind = (v) => (Array.isArray(v) ? "array" : v === null ? "null" : typeof v);
+  return [...(messages || [])]
+    .filter((m) => m.from === "user")
+    .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
+    .slice(-last)
+    .filter((m) => !KNOWN.includes(m.type) || FILEISH.some((k) => k in m) || (m.content && typeof m.content === "object" && FILEISH.some((k) => k in m.content)))
+    .map((m) => ({ type: m.type, keys: Object.keys(m).sort(), content: kind(m.content), contentKeys: m.content && typeof m.content === "object" && !Array.isArray(m.content) ? Object.keys(m.content).sort() : undefined }));
+}
 
 // → [{ role, content, images? }]: images = link các ảnh khách gửi trong lượt đó
 export function toHistory(messages, limit, keepTrailingAssistant = false) {
@@ -329,22 +376,31 @@ export function toHistory(messages, limit, keepTrailingAssistant = false) {
     let role = msg.from === "user" ? "user" : msg.from === "operator" ? "assistant" : null;
     if (!role) continue;
     let text;
-    let image = null; // ảnh khách gửi: AI xem được (ai.js), khác các loại file còn lại chỉ có tên
-    if (msg.type === "text" && typeof msg.content === "string") text = msg.content;
-    else if (msg.type === "file") {
-      text = `[sent a file: ${msg.content?.name || "file"}]`;
-      if (role === "user" && isImageFile(msg.content)) image = msg.content.url;
+    const images = []; // ảnh khách gửi: AI xem được (ai.js), khác các loại file còn lại chỉ có tên
+    const files = filesOf(msg);
+    if (msg.type === "text") {
+      text = textOf(msg);
+      if (role === "user") text = text.replace(MD_IMAGE, (all, alt, url) => (CRISP_HOST.test(url) ? (images.push(url), sentFile(alt || "image")) : all));
+    } else if (msg.type === "file" || msg.type === "animation") {
+      text = sentFile(files[0]?.name);
     } else if (msg.type === "picker") {
       const sel = msg.content?.choices?.find((c) => c.selected);
       if (sel) { role = "user"; text = sel.label; } // khách đã bấm chọn
       else if (role === "assistant") text = msg.content?.text; // câu hỏi kèm nút của bot
     }
+    // Tin chữ kèm file: ghi tên từng file sau chữ; ảnh thì AI xem được (tin "file" thì file đầu tiên chính là tin đó)
+    const extra = msg.type === "file" || msg.type === "animation" ? files.slice(1) : files;
+    for (const f of extra) text = [text, sentFile(f.name)].filter(Boolean).join("\n");
+    if (role === "user") for (const f of files) if (isImageFile(f)) images.push(f.url);
     if (!text || !text.trim()) continue;
     const prev = out.at(-1);
     if (prev && prev.role === role) {
       if (!prev.content.endsWith(text)) prev.content += "\n" + text;
-      if (image && !prev.images?.includes(image)) (prev.images ||= []).push(image);
-    } else out.push(image ? { role, content: text, images: [image] } : { role, content: text });
+      for (const u of images) if (!prev.images?.includes(u)) (prev.images ||= []).push(u);
+    } else {
+      const uniq = [...new Set(images)];
+      out.push(uniq.length ? { role, content: text, images: uniq } : { role, content: text });
+    }
   }
   let h = out.slice(-limit);
   while (h.length && h[0].role !== "user") h = h.slice(1);
