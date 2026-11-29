@@ -5,9 +5,10 @@ import { apiSettings } from "../src/admin/api.js";
 import { localNow } from "../src/time.js";
 import { withConfig } from "../src/config.js";
 import { UserError } from "../src/util.js";
-import { BUDGET, contactRows, emailBody, exportQuestions, hideCodes, isSkipped, skipList } from "../src/questions.js";
-import { csvCell, questionsCsv } from "../admin-ui/src/lib/questions.js";
-import { bot, fakeKV, msg, resolved, withFetch } from "./helpers.mjs";
+import { ASK_BATCH, BUDGET, askText, contactRows, emailBody, exportQuestions, extractAsks, hideCodes, isSkipped, skipList } from "../src/questions.js";
+import { tagKeys } from "../src/tags.js";
+import { asksCsv, csvCell, questionsCsv } from "../admin-ui/src/lib/questions.js";
+import { OPENAI_KEY, bot, fakeKV, msg, openaiSays, resolved, withFetch } from "./helpers.mjs";
 
 const HOUR = 3600000;
 
@@ -280,4 +281,120 @@ test("export questions: an email keeps what the customer wrote, not the signatur
       ["chat", "Please proceed.\n\nBest regards,\nRobin"],
     ]
   );
+});
+
+test("export questions: German, Dutch, Spanish, Italian and French sign-offs and a German legal footer are cut from emails", () => {
+  const sig = "\nZoran Mandic\nGeschäftsführer\nTel +49 6147 000000";
+  assert.equal(emailBody(`Ich habe auf Empfehlungen umgestellt.\nHerzliche Grüße${sig}`), "Ich habe auf Empfehlungen umgestellt.");
+  assert.equal(emailBody(`Bitte prüfen.\n\nViele Grüße,${sig}`), "Bitte prüfen.");
+  assert.equal(emailBody("Graag hulp.\nMet vriendelijke groet,\nJan"), "Graag hulp.");
+  assert.equal(emailBody("Necesito ayuda.\nUn cordial saludo\nAna"), "Necesito ayuda.");
+  assert.equal(emailBody("Aiuto per favore.\nUn saluto\nLuca"), "Aiuto per favore.");
+  assert.equal(emailBody("Merci.\nBien cordialement,\nPaul"), "Merci.");
+  assert.equal(emailBody("Danke.\nDiese E-Mail enthält vertrauliche und/oder rechtlich geschützte Informationen."), "Danke.");
+});
+
+test("export questions: the AI lists each question and request for help, in the order the rows were sent", async () => {
+  const e = await withConfig({ KB: fakeKV(), OPENAI_API_KEY: OPENAI_KEY, PRODUCT_NAME: "Transtore" });
+  const rows = [
+    { q: "Hi", more: ["The switcher doesn't show on my store\ntheme is Dawn"] },
+    { q: "thanks!", more: [] },
+    { q: "How do I add a currency? Also please refund me", more: [] },
+    { q: "Can I cancel?", more: [] },
+  ];
+  let r;
+  const calls = await withFetch(
+    () =>
+      openaiSays({
+        contacts: [
+          { n: 1, items: [{ kind: "request", text: "The language switcher doesn't show on my store.", category: "display" }] },
+          { n: 2, items: [] },
+          {
+            n: 3,
+            items: [
+              { kind: "question", text: "How do I add a currency?", category: "how-to" },
+              { kind: "request", text: "Please refund my last charge.", category: "billing" },
+              { kind: "question", text: "How do I add a currency?", category: "how-to" }, // the same thing twice: kept once
+              { kind: "odd", text: "  ", category: "billing" }, // nothing written: left out
+              { kind: "odd", text: "Is there a free plan?", category: "pricing" }, // unknown kind and tag
+            ],
+          },
+          { n: 9, items: [{ kind: "question", text: "Not one of the rows", category: "other" }] }, // no such contact: ignored
+        ],
+      }),
+    async () => (r = await extractAsks(e, { rows }))
+  );
+  assert.deepEqual(r.asks, [
+    [{ kind: "request", text: "The language switcher doesn't show on my store.", cat: "display" }],
+    [],
+    [
+      { kind: "question", text: "How do I add a currency?", cat: "how-to" },
+      { kind: "request", text: "Please refund my last charge.", cat: "billing" },
+      { kind: "question", text: "Is there a free plan?", cat: "" },
+    ],
+    null, // the AI left the fourth contact out: the file keeps it as the customer wrote it
+  ]);
+  // One AI call for the whole batch: every contact numbered, with what the customer added after a reply, and the bot's tags to choose from
+  assert.equal(calls.length, 1);
+  const sent = calls[0].body.input[0].content;
+  assert.match(sent, /^<contact n="1">\nHi\n\nLater, after a reply:\nThe switcher doesn't show on my store\ntheme is Dawn\n<\/contact>/);
+  assert.match(sent, /<contact n="4">\nCan I cancel\?\n<\/contact>$/);
+  assert.match(calls[0].body.instructions, /support team of Transtore/);
+  const item = calls[0].body.text.format.schema.properties.contacts.items.properties.items.items.properties;
+  assert.deepEqual([item.kind.enum, item.category.enum], [["question", "request"], tagKeys(e)]);
+});
+
+test("export questions: sorting with AI needs an AI key and takes one batch at a time", async () => {
+  await assert.rejects(extractAsks(await withConfig({ KB: fakeKV() }), { rows: [{ q: "hi" }] }), /Add an AI key in Settings → AI/);
+  const e = await withConfig({ KB: fakeKV(), OPENAI_API_KEY: OPENAI_KEY });
+  await assert.rejects(extractAsks(e, { rows: [] }), /No questions to sort/);
+  await assert.rejects(extractAsks(e, { rows: Array.from({ length: ASK_BATCH + 1 }, () => ({ q: "hi" })) }), new RegExp(`at most ${ASK_BATCH} rows`));
+  // A very long contact is cut to a size the AI reads quickly; empty follow-ups add nothing
+  assert.equal(askText({ q: "x".repeat(5000) }).length, 3000);
+  assert.equal(askText({ q: "Hi", more: ["", "  "] }), "Hi");
+});
+
+test("export questions: with the AI, the file has one line per question or request", () => {
+  const t = Date.UTC(2026, 10, 26, 13, 3); // 13:03 GMT = 20:03 in GMT+7
+  const row = (sid, q, more = [], extra = {}) => ({
+    t,
+    sid,
+    q,
+    more,
+    origin: "chat",
+    by: "team",
+    resolved: false,
+    topic: "",
+    segments: "",
+    country: "",
+    ...extra,
+  });
+  const rows = [
+    row("session_1", "Hi", ["The switcher doesn't show"], { topic: "Display", country: "DE", resolved: true, by: "both", segments: "vip" }),
+    row("session_2", "thanks"),
+    row("session_3", "how do I add a currency, and can I get a refund?", [], { origin: "email", topic: "Billing" }),
+    row("session_4", "=1+1"),
+  ];
+  const asks = [
+    [{ kind: "request", text: "The language switcher doesn't show.", cat: "display" }],
+    [], // asked nothing: left out
+    [
+      { kind: "question", text: "How do I add a currency?", cat: "" }, // no tag from the AI: the conversation's topic
+      { kind: "request", text: "Please refund my last charge.", cat: "billing" },
+    ],
+    null, // not sorted by the AI: kept as the customer wrote it
+  ];
+  const tags = [
+    { key: "display", label: "Storefront display" },
+    { key: "billing", label: "Billing" },
+  ];
+  const lines = asksCsv(rows, asks, { website: "web1", utcOffset: 7, tags }).split("\r\n");
+  assert.deepEqual(lines, [
+    "﻿Date,Type,Question or request,Topic,What the customer wrote,Channel,Answered by,Resolved,Country,Other segments,Conversation in Crisp",
+    '2026-11-26 20:03,Help request,The language switcher doesn\'t show.,Storefront display,"Hi\n\nThe switcher doesn\'t show",Chat,"Bot, then team",Yes,DE,vip,https://app.crisp.chat/website/web1/inbox/session_1/',
+    '2026-11-26 20:03,Question,How do I add a currency?,Billing,"how do I add a currency, and can I get a refund?",Email,Team,No,,,https://app.crisp.chat/website/web1/inbox/session_3/',
+    '2026-11-26 20:03,Help request,Please refund my last charge.,Billing,"how do I add a currency, and can I get a refund?",Email,Team,No,,,https://app.crisp.chat/website/web1/inbox/session_3/',
+    "2026-11-26 20:03,Not sorted by AI,,,'=1+1,Chat,Team,No,,,https://app.crisp.chat/website/web1/inbox/session_4/",
+    "",
+  ]);
 });
