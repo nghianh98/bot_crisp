@@ -291,7 +291,7 @@ For every contact, list each separate thing the customer asked:
 - kind "request": they ask for help with a problem or ask the team to do something, e.g. something doesn't work or looks wrong, check or fix their store, \
 set something up, cancel, refund.
 "text": one short English sentence (at most 30 words) that someone who never saw the chat understands, written from the customer's side, \
-e.g. "How do I move the language switcher to the footer?" or "Prices on collection pages don't convert to the selected currency." \
+e.g. "How do I cancel my subscription?" or "The settings page shows an error when I save." \
 Keep the names of features, settings, apps and themes. Leave out people's names, emails, store names, links and codes.
 "category": the tag that fits the item best:
 ${tagList(env)}
