@@ -59,5 +59,3 @@ export async function withFetch(handler, fn) {
 }
 
 /* ------------------------------ Report: the bot alone, or a person was needed ------------------------------ */
-
-/* ------------------------------ Export customer questions (from Crisp) ------------------------------ */

@@ -25,7 +25,6 @@ import {
   cfg,
   withConfig,
 } from "../config.js";
-import { exportQuestions, extractAsks } from "../questions.js";
 import { SYNC, rebuildKnowledge } from "../knowledge.js";
 import { logChange, readLog } from "../stats.js";
 import { loadDoc } from "../store.js";
@@ -92,10 +91,6 @@ export async function api(env, request, url) {
         return json(await apiLogUpdate(env, body, who));
       case "POST /api/suggest":
         return json(await apiSuggest(env, body));
-      case "POST /api/questions":
-        return json(await exportQuestions(env, body, who)); // Conversations → Export questions
-      case "POST /api/questions/asks":
-        return json(await extractAsks(env, body)); // Export questions: AI tách từng câu hỏi và yêu cầu giúp đỡ
       case "GET /api/export":
         return apiExport(env);
       case "POST /api/import":
@@ -169,7 +164,6 @@ export async function apiState(env, url, who) {
           : "Add your help center link in Settings → Product, then click Sync now on the Knowledge page.",
       },
     ],
-    aiReady: aiReady(env), // Export questions: có khoá AI thì tick sẵn "tách câu hỏi bằng AI"
     pending: log.items.filter((x) => x.gap && !x.st).length,
     // Mục của báo cáo cũ (legacy) chỉ là câu hỏi, không phải câu trả lời của bot: chúng nằm ở trang Suggestions,
     // trang Conversations không hiện chúng, nên Overview cũng không liệt kê.

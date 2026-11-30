@@ -1,7 +1,6 @@
 // Conversations: one entry per customer, with their messages and the bot's replies underneath; improve, delete, open in Crisp.
 import { useEffect, useRef, useState } from "react";
 import { Chips, MonthNav, Questions, crispUrl } from "../components/common.jsx";
-import { ExportQuestionsDialog } from "../components/ExportQuestions.jsx";
 import { openImprove } from "../components/Snippet.jsx";
 import { Btn, Header, Modal, More, closeModal, confirmBox, openModal } from "../components/ui.jsx";
 import { api } from "../lib/api.js";
@@ -159,9 +158,6 @@ export default function Conversations() {
       desc="Every customer who wrote to the bot, with their messages and the bot's replies. Click Improve to fix an answer for next time."
       right={
         <div className="ph-acts">
-          <button type="button" className="btn" id="exportQuestions" onClick={() => openModal(<ExportQuestionsDialog />)}>
-            Export questions
-          </button>
           <MonthNav />
         </div>
       }
