@@ -15,6 +15,7 @@ import {
   sendMessage,
   sendNote,
   updateSegments,
+  waitForMessage,
 } from "./crisp.js";
 import { scheduleAfterReply, scheduleFollowup, unscheduleFollowup } from "./followup.js";
 import { handoffNote } from "./handoff.js";
@@ -245,11 +246,13 @@ export async function respond(env, websiteId, sessionId, { fingerprint, feedback
     const ask = await reviewAsk(env, websiteId, sessionId, { answered: true });
     if (ask) r.reply = ask;
   }
-  if (r.reply) await sendMessage(env, websiteId, sessionId, r.reply);
+  const sent = r.reply ? await sendMessage(env, websiteId, sessionId, r.reply) : null;
   // Câu trả lời lấy từ kiến thức (có nguồn) mới là câu để hỏi "có giúp được không" và nhắc "làm được chưa".
   // Câu chào, câu cảm ơn lại, câu hỏi lại cho rõ thì không: hỏi "Did that answer your question?" sau "Hi, how can I help?" là vô nghĩa.
   const answered = r.action === "answer" && r.sources.length > 0;
   if (answered && !handedOff && !r.urgent && !r.knowledge_gap && env.__fu.feedback) {
+    // Gửi nút ngay sau câu trả lời thì Crisp có thể đưa nút tới khách trước: chờ câu trả lời vào hội thoại đã
+    await waitForMessage(env, websiteId, sessionId, sent?.fingerprint);
     await sendFeedbackPicker(env, websiteId, sessionId).catch((e) => console.warn("[feedback] Không gửi được nút:", e?.message || e));
   }
 

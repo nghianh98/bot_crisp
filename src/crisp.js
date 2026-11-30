@@ -1,6 +1,7 @@
 // @ts-nocheck  (JavaScript thuần: tắt phần kiểm tra kiểu TypeScript của trình sửa code Cloudflare)
 // Gọi API Crisp: gửi tin, đọc hội thoại, gắn segment, kiểm tra chữ ký webhook.
 import { FEEDBACK_ID, cfg } from "./config.js";
+import { sleep } from "./util.js";
 
 // Crisp ký chuỗi "[timestamp;body]" bằng HMAC-SHA256 với secret của hook.
 // Kiểm trên đúng chuỗi body Crisp gửi tới (raw) trước; nếu không khớp thì thử JSON.stringify(body) như code cũ.
@@ -120,6 +121,24 @@ export function sendFeedbackPicker(env, websiteId, sessionId) {
       ],
     },
   });
+}
+
+/* Crisp nhận tin gửi qua API rồi mới xử lý sau, nên hai tin bot gửi sát nhau có thể tới khách sai thứ tự: nút
+   "Did that answer your question?" hiện TRƯỚC câu trả lời. Trước khi gửi tin sau, chờ tin trước (theo fingerprint Crisp trả về khi gửi)
+   đã nằm trong hội thoại: nghỉ ORDER_WAIT_MS rồi hỏi Crisp, tối đa `tries` lần. Không có fingerprint, hay Crisp báo lỗi khác: thôi chờ. */
+export async function waitForMessage(env, websiteId, sessionId, fingerprint, tries = 4) {
+  if (!fingerprint) return false;
+  const gap = Math.max(0, Number(cfg(env, "ORDER_WAIT_MS")) || 0);
+  for (let i = 0; i < tries; i++) {
+    await sleep(gap);
+    try {
+      await crisp(env, "GET", `/website/${websiteId}/conversation/${sessionId}/message/${fingerprint}`);
+      return true;
+    } catch (e) {
+      if (e?.status !== 404) return false;
+    }
+  }
+  return false;
 }
 
 export async function compose(env, websiteId, sessionId, on) {

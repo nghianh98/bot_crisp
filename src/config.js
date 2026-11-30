@@ -83,6 +83,7 @@ export const DEFAULTS = {
   FOLLOWUPS_PER_RUN: "8",
   VERIFY_HOOKS: "true",
   CRISP_API_BASE: "https://api.crisp.chat",
+  ORDER_WAIT_MS: "600", // nghỉ giữa các lần hỏi Crisp "câu trả lời đã vào hội thoại chưa" trước khi gửi nút hỏi ý kiến (crisp.js → waitForMessage)
   OPENAI_BASE_URL: "https://api.openai.com",
   ANTHROPIC_BASE_URL: "https://api.anthropic.com",
 };

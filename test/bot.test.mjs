@@ -171,6 +171,59 @@ test("respond: bot answers again in a resolved chat even when the resolve webhoo
   assert.deepEqual(await run(history.filter((x) => x.type !== "event")), { sent: [], state: "human" });
 });
 
+test("respond: the 'Did that answer your question?' buttons go out only once the answer is in the chat", async () => {
+  const now = Date.now();
+  const messages = [msg("user", "How do I add a language?", now - 1000)];
+  const run = async (answerShowsUpAfter) => {
+    const calls = [];
+    let checks = 0;
+    const json = (data, status = 200) =>
+      new Response(JSON.stringify(status === 200 ? { error: false, data } : { error: true, reason: "message_not_found" }), { status });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url, opt = {}) => {
+      url = String(url);
+      const method = opt.method || "GET";
+      if (url.includes("/v1/responses")) {
+        const r = { reply: "Open Languages and click Add.", action: "answer", category: "how-to", knowledge_gap: false, urgent: false, priority: "P4" };
+        return new Response(
+          JSON.stringify({ status: "completed", output_text: JSON.stringify({ ...r, sources: ["s1"], questions: [], solved: false, review_ok: false }) })
+        );
+      }
+      const u = new URL(url);
+      if (method === "POST" && u.pathname.endsWith("/message")) {
+        const body = JSON.parse(opt.body);
+        calls.push(body.type);
+        return json(body.type === "text" ? { fingerprint: 777 } : {});
+      }
+      if (method === "GET" && u.pathname.endsWith("/message/777")) {
+        calls.push("check");
+        return ++checks < answerShowsUpAfter ? json(null, 404) : json({ fingerprint: 777 });
+      }
+      if (method === "GET" && u.pathname.endsWith("/messages")) return json(u.searchParams.has("timestamp_before") ? [] : messages);
+      return json({ segments: [], data: {} });
+    };
+    try {
+      const e = await withConfig({
+        KB: fakeKV(),
+        CRISP_IDENTIFIER: "i",
+        CRISP_KEY: "k",
+        OPENAI_API_KEY: "sk",
+        BOT_MODE: "always",
+        BOT_NAME: "Bot",
+        ORDER_WAIT_MS: "1",
+      });
+      await respond(e, "w", "s", { fingerprint: messages.at(-1).fingerprint });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    return calls;
+  };
+  // Crisp has the answer on the second check: then the buttons go out
+  assert.deepEqual(await run(2), ["text", "check", "check", "picker"]);
+  // Crisp still doesn't show it after a few checks: the buttons go out anyway, never before the answer
+  assert.deepEqual(await run(99), ["text", "check", "check", "check", "check", "picker"]);
+});
+
 test("toHistory reads every way Crisp can send an image with a message", () => {
   const user = (extra, t) => ({ from: "user", timestamp: t, fingerprint: t, ...extra });
   // 1. text typed together with an attached image: the message carries an attachments list
