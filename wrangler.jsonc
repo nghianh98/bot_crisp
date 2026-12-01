@@ -46,9 +46,8 @@
   "keep_vars": true,
   // Giờ làm việc không đặt ở đây nữa: team chọn trên /admin → Settings → Working hours (lưu trong KV).
   // Biến BUSINESS_HOURS cũ đã xoá trên dashboard ngày 21/11/2026; để lại ở đây thì mỗi lần deploy nó lại được tạo ra.
-  "vars": {
-    "SUPPORT_EMAIL": "support@transtore.app"
-  },
+  // Email hỗ trợ điền trên /admin → Settings (lưu trong KV), không đặt ở đây.
+  "vars": {},
   // Mỗi hội thoại 1 Durable Object lo việc trả lời khách (src/conversation.js): không bị giới hạn 30 giây sau webhook,
   // nên AI được nghĩ kỹ hơn. Deploy tự tạo, không phải làm gì thêm trên dashboard. Dùng được cả gói Free (loại SQLite).
   // Bỏ 2 mục này thì bot vẫn chạy, theo cách cũ (trả lời trong 30 giây).
